@@ -13,7 +13,7 @@ internal static class DervishSlimeSpinDeselected
         if (!Main.Server.IsRunning && !Main.Client.IsConnected) return true;
         
         var networkActor = __instance.GetComponent<NetworkActor>();
-        if (!networkActor.LocallyOwned && !HandlingPacket) return false;
+        if (networkActor != null && !networkActor.LocallyOwned && !HandlingPacket) return false;
 
         return true;
     }
@@ -24,7 +24,7 @@ internal static class DervishSlimeSpinDeselected
         if (HandlingPacket) return;
 
         var networkActor = __instance.GetComponent<NetworkActor>();
-        if (!networkActor.LocallyOwned) return;
+        if (networkActor == null || !networkActor.LocallyOwned) return;
 
         var packet = new DervishCyclonePacket
         {
