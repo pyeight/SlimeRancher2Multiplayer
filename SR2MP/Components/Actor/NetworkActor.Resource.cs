@@ -10,6 +10,17 @@ internal sealed partial class NetworkActor
     private double knownProgressTime;
     private ResourceCycle.State knownResourceState;
     
+    private const float UnripeScale = 0.33f;
+    private const float FullScale = 1f;
+    private const float RipenScaleTime = 4f;
+    
+    private const float ScaleTolerance = 0.02f;
+
+    private float lastScaleChange;
+    
+    internal static float ScaleForState(ResourceCycle.State state)
+        => state == ResourceCycle.State.UNRIPE ? UnripeScale : FullScale;
+    
     // Non-owners should not cache double.MaxValue as progress time,
     // causes problems on gaining ownership if the cache does not update
     internal static bool IsResourceFrozen(double progress) => progress > 1e300 || double.IsInfinity(progress);
@@ -26,6 +37,8 @@ internal sealed partial class NetworkActor
             DespawnRottenResource();
             return;
         }
+
+        RescaleResource();
 
         if (ShouldUpdateResourceState)
         {
@@ -104,6 +117,33 @@ internal sealed partial class NetworkActor
         cachedCycleReleasing = CycleReleasing;
     }
 
+    /// <summary>
+    /// Applies the correct size the current state of the resource should be at.
+    /// </summary>
+    private void RescaleResource()
+    {
+        if (cycle?._model == null || cycle._defaultScale.x <= 0f)
+            return;
+
+        var ratio = GetResourceScaleRatio();
+        
+        if (cycle._model.state == ResourceCycle.State.UNRIPE)
+        {
+            if (ratio > UnripeScale + ScaleTolerance)
+                ApplyResourceScale(UnripeScale);
+
+            return;
+        }
+
+        if (ratio >= FullScale - ScaleTolerance)
+            return;
+        
+        if (UnityEngine.Time.time - lastScaleChange < RipenScaleTime)
+            return;
+
+        ApplyResourceScale(FullScale);
+    }
+
     private float GetResourceScaleRatio()
     {
         if (cycle == null || cycle._defaultScale.x <= 0f)
@@ -114,8 +154,14 @@ internal sealed partial class NetworkActor
 
     internal void ApplyResourceScale(float ratio)
     {
-        if (cycle == null || ratio <= 0f || cycle._defaultScale.x <= 0f)
+        if (cycle == null || cycle._defaultScale.x <= 0f)
             return;
+
+        if (ratio <= 0f)
+            ratio = ScaleForState(cycle._model?.state ?? ResourceCycle.State.RIPE);
+        
+        if (Mathf.Abs(GetResourceScaleRatio() - ratio) > ScaleTolerance)
+            lastScaleChange = UnityEngine.Time.time;
 
         transform.localScale = cycle._defaultScale * ratio;
     }
@@ -180,8 +226,7 @@ internal sealed partial class NetworkActor
 
     private void HandleUnripeState()
     {
-        if (gameObject.transform.localScale.x < cycle!._defaultScale.x * 0.33f)
-            gameObject.transform.localScale = cycle._defaultScale * 0.33f;
+        ApplyResourceScale(UnripeScale);
 
         if (cycle._vacuumable)
             cycle._vacuumable.enabled = false;
@@ -212,6 +257,9 @@ internal sealed partial class NetworkActor
 
     private void HandleEdibleState()
     {
+        if (gameObject.transform.localScale.x < cycle!._defaultScale.x - ScaleTolerance)
+            ApplyResourceScale(FullScale);
+
         if (cycle!._vacuumable)
         {
             cycle._vacuumable.enabled = true;

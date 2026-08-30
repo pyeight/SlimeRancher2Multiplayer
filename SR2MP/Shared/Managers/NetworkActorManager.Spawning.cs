@@ -1,4 +1,4 @@
-using Il2CppMonomiPark.SlimeRancher.DataModel;
+﻿using Il2CppMonomiPark.SlimeRancher.DataModel;
 using SR2MP.Components.Actor;
 using SR2MP.Packets.Actor;
 using SR2MP.Packets.Loading;
@@ -448,11 +448,10 @@ internal sealed partial class NetworkActorManager
             {
                 networkComponent.SetResourceState(state, progress, true);
             }
-            
-            var scale = actorData.Scale > 0f
+
+            networkComponent.ApplyResourceScale(actorData.Scale > 0f
                 ? actorData.Scale
-                : (state == ResourceCycle.State.UNRIPE ? 0.33f : 1f);
-            actor.transform.localScale = cycle._defaultScale * scale;
+                : NetworkActor.ScaleForState(state));
         }
         
         return true;

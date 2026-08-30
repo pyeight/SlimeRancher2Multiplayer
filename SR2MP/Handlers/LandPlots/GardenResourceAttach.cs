@@ -1,5 +1,6 @@
 using System.Net;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
+using SR2MP.Components.Actor;
 using SR2MP.Handlers.Internal;
 using SR2MP.Packets.LandPlots;
 using SR2MP.Packets.Utils;
@@ -77,8 +78,7 @@ internal sealed class ResourceAttachHandler : BasePacketHandler<ResourceAttachPa
         {
             networkComponent.SetResourceState(produceModel._state, produceModel.progressTime, true);
             
-            if (produceModel._state == ResourceCycle.State.UNRIPE && cycle._defaultScale.x > 0f)
-                cycle.transform.localScale = cycle._defaultScale * 0.33f;
+            networkComponent.ApplyResourceScale(NetworkActor.ScaleForState(produceModel._state));
         }
 
         return true;
