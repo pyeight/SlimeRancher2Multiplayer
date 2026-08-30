@@ -34,7 +34,11 @@ public sealed class RemotePlayerManager
 
         if (players.TryAdd(playerId, player))
         {
-            SrLogger.LogMessage($"Remote player added: {playerId}");
+            if (playerId == LocalID)
+                SrLogger.LogMessage($"Local player ID: {playerId}");
+            else
+                SrLogger.LogMessage($"Remote player added: {playerId}");
+            
             OnPlayerAdded?.Invoke(playerId);
             return player;
         }
