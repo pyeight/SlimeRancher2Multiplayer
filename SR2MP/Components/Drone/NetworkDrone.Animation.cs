@@ -1,4 +1,5 @@
 using Il2CppMonomiPark.SlimeRancher.Drone;
+using Il2CppInterop.Runtime.Attributes;
 
 namespace SR2MP.Components.Drone;
 
@@ -16,6 +17,7 @@ internal sealed partial class NetworkDrone
 
     private List<(int Hash, AnimatorControllerParameterType Type)>? cachedParameters;
 
+    [HideFromIl2Cpp]
     private List<AnimatorParameter> GetAnimatorParameters()
     {
         var result = new List<AnimatorParameter>();
@@ -84,6 +86,7 @@ internal sealed partial class NetworkDrone
         return GetComponentInChildren<QuantumDroneAnimator>(true);
     }
 
+    [HideFromIl2Cpp]
     private void ApplyAnimatorParameters(List<AnimatorParameter> parameters)
     {
         if (parameters.Count == 0)

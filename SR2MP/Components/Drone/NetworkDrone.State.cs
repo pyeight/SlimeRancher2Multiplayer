@@ -3,6 +3,7 @@ using Il2CppMonomiPark.SlimeRancher.Drone;
 using SR2MP.Packets.Drone;
 using SR2MP.Shared.Managers;
 using SR2MP.Shared.Utils;
+using Il2CppInterop.Runtime.Attributes;
 
 namespace SR2MP.Components.Drone;
 
@@ -93,6 +94,7 @@ internal sealed partial class NetworkDrone
         });
     }
 
+    [HideFromIl2Cpp]
     public void ApplyUpdate(DroneUpdatePacket packet)
     {
         if (LocallyOwned)
