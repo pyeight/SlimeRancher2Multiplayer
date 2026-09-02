@@ -22,6 +22,10 @@ internal sealed partial class NetworkActor
     private int skippedUpdates;
     private bool staggerInitialized;
 
+    private const float PositionEpsilon = 0.02f;
+    private const float RotationEpsilon = 1f;      // degrees
+    private const float VelocityEpsilon = 0.05f;
+
     public void OnNetworkWorldUpdate(ActorUpdatePacket packet)
     {
         if (LocallyOwned || IsDestroyed)
@@ -79,9 +83,9 @@ internal sealed partial class NetworkActor
             }
         }
 
-        var changed = currentPosition != lastSentPosition
-                   || currentRotation != lastSentRotation
-                   || currentVelocity != lastSentVelocity;
+        var changed = (currentPosition - lastSentPosition).sqrMagnitude > PositionEpsilon * PositionEpsilon
+                   || (currentVelocity - lastSentVelocity).sqrMagnitude > VelocityEpsilon * VelocityEpsilon
+                   || Quaternion.Angle(currentRotation, lastSentRotation) > RotationEpsilon;
 
         if (!changed && ++skippedUpdates < ForceSendInterval) return;
 
