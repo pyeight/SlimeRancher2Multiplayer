@@ -35,7 +35,7 @@ internal sealed class GordoSlimeBurstHandler : BasePacketHandler<GordoSlimeBurst
         try
         {
             if (gordoSlime.gameObj)
-                gordoSlime.gameObj.GetComponent<GordoEat>().ImmediateReachedTarget();
+                NetworkGordoSlimeManager.Burst(gordoSlime.gameObj!.GetComponent<GordoEat>());
         }
         catch (Exception ex)
         {

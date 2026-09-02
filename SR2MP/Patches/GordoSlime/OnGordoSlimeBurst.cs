@@ -11,6 +11,8 @@ internal static class OnGordoSlimeBurst
     {
         if (HandlingPacket) return;
 
+        if (NetworkGordoSlimeManager.WasPopped(__instance.Id)) return;
+
         NetworkGordoSlimeManager.MarkPopped(__instance.Id);
 
         var packet = new GordoSlimeBurstPacket

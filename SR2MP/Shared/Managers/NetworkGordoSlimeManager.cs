@@ -5,12 +5,16 @@ namespace SR2MP.Shared.Managers;
 
 internal static class NetworkGordoSlimeManager
 {
+    private const float GordoSlimeBurstVolume = 1f;
+    
     private static readonly HashSet<string> PoppedGordoSlimeIds = new();
     private static readonly HashSet<string> RewardsGivenIds = new();
 
     private static StringEventProducer? burstEventProducer;
 
     internal static void MarkPopped(string id) => PoppedGordoSlimeIds.Add(id);
+
+    internal static bool WasPopped(string id) => PoppedGordoSlimeIds.Contains(id);
 
     internal static bool HasGivenRewards(string id) => RewardsGivenIds.Contains(id);
 
@@ -69,5 +73,31 @@ internal static class NetworkGordoSlimeManager
         }
 
         return null;
+    }
+    
+    internal static void Burst(GordoEat gordoSlimeEat)
+    {
+        if (gordoSlimeEat == null) return;
+
+        try
+        {
+            if (gordoSlimeEat.gameObject.activeInHierarchy)
+            {
+                gordoSlimeEat.StartCoroutine(gordoSlimeEat.ReachedTarget());
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            SrLogger.LogWarning($"Could not play gordo slime burst: {ex.Message}");
+        }
+        
+        var cue = gordoSlimeEat.BurstCue;
+        var pos = gordoSlimeEat.transform.position;
+
+        gordoSlimeEat.ImmediateReachedTarget();
+
+        if (cue != null)
+            RemoteFXManager.PlayTransientAudio(cue, pos, GordoSlimeBurstVolume);
     }
 }
