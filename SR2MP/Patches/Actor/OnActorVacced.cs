@@ -7,21 +7,26 @@ namespace SR2MP.Patches.Actor;
 [HarmonyPatch(typeof(Vacuumable), nameof(Vacuumable.Capture))]
 internal static class OnActorVacced
 {
-    public static void Postfix(Vacuumable __instance)
+    public static void Prefix(Vacuumable __instance)
     {
         var networkActor = __instance.GetComponent<NetworkActor>();
-        if (!networkActor)
-            return;
+        
+        if (!networkActor) return;
 
         networkActor.LocallyOwned = true;
         networkActor.CurrentOwnerId = LocalID;
+    }
 
-        var packet = new ActorTransferPacket
+    public static void Postfix(Vacuumable __instance)
+    {
+        var networkActor = __instance.GetComponent<NetworkActor>();
+
+        if (!networkActor) return;
+        
+        Main.SendToAllOrServer(new ActorTransferPacket
         {
             ActorId = __instance._identifiable.GetActorId(),
             OwnerId = LocalID
-        };
-
-        Main.SendToAllOrServer(packet);
+        });
     }
 }
