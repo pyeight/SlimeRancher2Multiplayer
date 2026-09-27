@@ -42,6 +42,7 @@ internal enum PacketType : byte
     InitialLandPlots = 36,        // Server -> Client                             Low                                   Plots on Load
     GardenPlant = 37,             // Both Ways                                    Medium (manual)                       On Food Planted
     GardenUpdate = 38,            // Both Ways                                    Medium                                Owned garden states
+    IncineratorUpdate = 138,
     GardenOwnership = 39,         // Both Ways                                    Low                                   Garden ownership claims
     AutoFeederSpeed = 40,         // Both Ways                                    Low (manual)                          On Auto Feeder speed switch
     AutoFeederDispense = 41,      // Both Ways                                    Medium                                On Auto Feeder food dispense
@@ -106,6 +107,7 @@ internal enum PacketType : byte
     TeleporterLink = 112,         // Both Ways                                    Low (manual)                          On a teleporter node establishing a destination link
     CannonFire = 116,             // Both Ways                                    Low (manual)                          On linked cannon firing
     InitialTeleporterLinks = 113, // Server -> Client                             Low (depends on join)                 Initial teleporter links on join
+    SlimeFace = 148,
     TornadoSpawn = 114,           // Server -> All Clients                        Low (depends on tornado count)        Host tornado spawn/despawn broadcast
     GordoSlimeReward = 115,       // Both Ways                                    Low                                   On a Gordo Slime's reward spawn
     ApiCall = 253,                // Both Ways                                    Variable                              Backing for mod's api packets
