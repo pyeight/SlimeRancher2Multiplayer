@@ -74,11 +74,9 @@ internal static class NetworkWeatherManager
 
         try
         {
-            var registry = Registry;
-            var localDirector = Director;
 
             var zoneKeys = new List<ZoneDefinition>();
-            foreach (var zone in registry._zones)
+            foreach (var zone in Registry._zones)
                 zoneKeys.Add(zone.Key);
 
             foreach (var zoneKey in zoneKeys)
@@ -89,7 +87,7 @@ internal static class NetworkWeatherManager
                 if (!packet.Zones.TryGetValue(zoneKey.name, out var data))
                     continue;
 
-                var zone = registry._zones[zoneKey];
+                var zone = Registry._zones[zoneKey];
 
                 var forecastCopy = new List<WeatherModel.ForecastEntry>();
                 foreach (var forecast in zone.Forecast)
@@ -97,21 +95,21 @@ internal static class NetworkWeatherManager
 
                 foreach (var forecast in forecastCopy)
                 {
-                    var patternInstance = registry.GetWeatherPatternInstance(
+                    var patternInstance = Registry.GetWeatherPatternInstance(
                         zoneKey,
                         forecast.Pattern
                     );
 
                     if (patternInstance == null)
                     {
-                        localDirector.StopState(
+                        Director.StopState(
                             forecast.State.Cast<IWeatherState>(),
                             zone.Parameters
                         );
                     }
                     else
                     {
-                        registry.StopPatternState(
+                        Registry.StopPatternState(
                             zoneKey,
                             patternInstance,
                             forecast.State
@@ -137,7 +135,7 @@ internal static class NetworkWeatherManager
                 }
             }
 
-            if (!registry._zones.TryGetValue(localDirector.Zone, out var activeZone))
+            if (!Registry._zones.TryGetValue(Director.Zone, out var activeZone))
                 return;
 
             var activeCopy = new List<WeatherModel.ForecastEntry>();
@@ -146,19 +144,19 @@ internal static class NetworkWeatherManager
 
             foreach (var forecast in activeCopy)
             {
-                var patternInstance = registry.GetWeatherPatternInstance(
-                    localDirector.Zone,
+                var patternInstance = Registry.GetWeatherPatternInstance(
+                    Director.Zone,
                     forecast.Pattern
                 );
 
                 if (patternInstance == null)
                 {
-                    localDirector.RunState(forecast.State.Cast<IWeatherState>(), activeZone.Parameters, immediate);
+                    Director.RunState(forecast.State.Cast<IWeatherState>(), activeZone.Parameters, immediate);
                 }
                 else
                 {
-                    registry.RunPatternState(
-                        localDirector.Zone,
+                    Registry.RunPatternState(
+                        Director.Zone,
                         patternInstance,
                         forecast.State,
                         immediate
