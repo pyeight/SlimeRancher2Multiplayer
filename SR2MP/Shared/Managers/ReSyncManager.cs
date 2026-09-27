@@ -577,6 +577,8 @@ internal sealed class ReSyncManager
 
         foreach (var (id, plot) in GameState.landPlots)
         {
+            var (nextSpawnTime, storedWater, nextSpawnRipens) = NetworkGardenManager.GetGardenSpawnState(plot);
+            
             INetObject? data = plot.typeId switch
             {
                 LandPlot.Id.GARDEN => new InitialLandPlotsPacket.GardenData
@@ -584,9 +586,9 @@ internal sealed class ReSyncManager
                     Crop = plot.resourceGrowerDefinition == null
                         ? 9
                         : NetworkActorManager.GetPersistentID(plot.resourceGrowerDefinition._primaryResourceType!),
-                    NextSpawnTime = plot.gameObj?.GetComponentInChildren<SpawnResource>()?._model?.nextSpawnTime ?? 0,
-                    StoredWater = plot.gameObj?.GetComponentInChildren<SpawnResource>()?._model?.storedWater ?? 0,
-                    NextSpawnRipens = plot.gameObj?.GetComponentInChildren<SpawnResource>()?._model?.nextSpawnRipens ?? false,
+                    NextSpawnTime = nextSpawnTime,
+                    StoredWater = storedWater,
+                    NextSpawnRipens = nextSpawnRipens,
                 },
                 LandPlot.Id.POND => new InitialLandPlotsPacket.CoopPondData
                 {

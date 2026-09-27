@@ -1,3 +1,4 @@
+using Il2CppMonomiPark.SlimeRancher.DataModel;
 using SR2MP.Components.LandPlots;
 using SR2MP.Packets.LandPlots;
 
@@ -273,5 +274,22 @@ internal static class NetworkGardenManager
             if (garden && !garden.LocallyOwned)
                 garden.RestoreCachedState();
         }
+    }
+    
+    internal static (double NextSpawnTime, float StoredWater, bool NextSpawnRipens) GetGardenSpawnState(LandPlotModel plot)
+    {
+        if (!plot.gameObj)
+            return (0, 0, false);
+
+        if (plot.typeId != LandPlot.Id.GARDEN)
+            return (0, 0, false);
+        
+        var spawnResource = plot.gameObj.GetComponentInChildren<SpawnResource>();
+        if (!spawnResource || spawnResource._model == null)
+            return (0, 0, false);
+        
+        return (spawnResource._model.nextSpawnTime,
+            spawnResource._model.storedWater,
+            spawnResource._model.nextSpawnRipens);
     }
 }
