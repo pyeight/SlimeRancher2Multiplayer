@@ -12,11 +12,21 @@ internal sealed class InitialPlortDepositorsHandler : BasePacketHandler<InitialP
     protected override bool Handle(InitialPlortDepositorsPacket packet, IPEndPoint? _)
     {
         HandlingPacket = true;
-
-        foreach (var depositor in packet.Depositors)
-            NetworkPlortDepositorManager.ApplyState(depositor.ID, depositor.AmountDeposited);
-
-        HandlingPacket = false;
+        try
+        {
+            foreach (var depositor in packet.Depositors)
+            {
+                try
+                {
+                    NetworkPlortDepositorManager.ApplyState(depositor.ID, depositor.AmountDeposited);
+                }
+                catch { /* silence */ }
+            }
+        }
+        finally
+        {
+            HandlingPacket = false;
+        }
 
         return false;
     }

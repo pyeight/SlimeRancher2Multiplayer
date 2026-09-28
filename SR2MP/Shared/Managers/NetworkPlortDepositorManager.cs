@@ -84,7 +84,11 @@ internal static class NetworkPlortDepositorManager
         if (!model._gameObject)
             return;
 
-        model.NotifyParticipants();
+        try
+        {
+            model.NotifyParticipants();
+        }
+        catch { /* silence */ }
 
         var depositor = model._gameObject.GetComponent<PlortDepositor>();
         if (!depositor)
