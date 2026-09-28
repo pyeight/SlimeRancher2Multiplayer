@@ -36,49 +36,64 @@ internal sealed class ReSyncManager
         cooldowns[endPoint.ToString()] = DateTime.UtcNow;
     }
 
+    private static void Execute(string section, Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            SrLogger.LogError($"Resync type '{section}' failed: {ex}");
+        }
+    }
+
     public static void SynchronizeClient(string playerId, IPEndPoint endPoint)
     {
-        var money = SceneContext.Instance.PlayerState.GetCurrency(
-            GameContext.Instance.LookupDirector._currencyList[0].Cast<ICurrency>());
-        var rainbowMoney = SceneContext.Instance.PlayerState.GetCurrency(
-            GameContext.Instance.LookupDirector._currencyList[1].Cast<ICurrency>());
-
-        var approvePacket = new ConnectionApprovePacket
+        Execute("Approve", () =>
         {
-            InitialJoin = false,
-            PlayerId = playerId,
-            OtherPlayers = Array.ConvertAll(PlayerManager.GetAllPlayers().ToArray(),
-                p => (p.PlayerId, p.Username)),
-            Money = money,
-            RainbowMoney = rainbowMoney,
-            AllowCheats = Main.AllowCheats
-        };
-        Main.Server.SendToClient(approvePacket, endPoint);
+            var money = SceneContext.Instance.PlayerState.GetCurrency(
+                GameContext.Instance.LookupDirector._currencyList[0].Cast<ICurrency>());
+            var rainbowMoney = SceneContext.Instance.PlayerState.GetCurrency(
+                GameContext.Instance.LookupDirector._currencyList[1].Cast<ICurrency>());
 
-        SendPlotsPacket(endPoint);
-        SendGordoSlimesPacket(endPoint);
-        SendSwitchesPacket(endPoint);
-        SendRefineryPacket(endPoint);
-        SendPediaPacket(endPoint);
-        SendMapPacket(endPoint);
-        SendAccessDoorsPacket(endPoint);
-        SendResourceNodesPacket(endPoint);
-        SendTreasurePodsPacket(endPoint);
-        SendUpgradesPacket(endPoint);
-        SendDroneResourcesPacket(endPoint);
-        SendActorsPacket(endPoint, PlayerIdGenerator.GetPlayerIDNumber(playerId));
-        SendGadgetLinksPacket(endPoint);
-        SendTeleporterLinksPacket(endPoint);
-        SendPricesPacket(endPoint);
-        SendWeatherPacket(endPoint);
-        SendPuzzleSlotsPacket(endPoint);
-        SendPlortDepositorsPacket(endPoint);
-        SendPrismaBarriersPacket(endPoint);
-        SendDroneCloudPacket(endPoint);
-        SendComponentsPacket(endPoint);
-        SendConversationsPacket(endPoint);
-        SendEventsRaisedPacket(endPoint);
-        SendTornadosPacket(endPoint);
+            var approvePacket = new ConnectionApprovePacket
+            {
+                InitialJoin = false,
+                PlayerId = playerId,
+                OtherPlayers = Array.ConvertAll(PlayerManager.GetAllPlayers().ToArray(),
+                    p => (p.PlayerId, p.Username)),
+                Money = money,
+                RainbowMoney = rainbowMoney,
+                AllowCheats = Main.AllowCheats
+            };
+            Main.Server.SendToClient(approvePacket, endPoint);
+        });
+
+        Execute("Plots",           () => SendPlotsPacket(endPoint));
+        Execute("GordoSlimes",     () => SendGordoSlimesPacket(endPoint));
+        Execute("Switches",        () => SendSwitchesPacket(endPoint));
+        Execute("Refinery",        () => SendRefineryPacket(endPoint));
+        Execute("Pedia",           () => SendPediaPacket(endPoint));
+        Execute("Map",             () => SendMapPacket(endPoint));
+        Execute("AccessDoors",     () => SendAccessDoorsPacket(endPoint));
+        Execute("ResourceNodes",   () => SendResourceNodesPacket(endPoint));
+        Execute("TreasurePods",    () => SendTreasurePodsPacket(endPoint));
+        Execute("Upgrades",        () => SendUpgradesPacket(endPoint));
+        Execute("DroneResources",  () => SendDroneResourcesPacket(endPoint));
+        Execute("Actors",          () => SendActorsPacket(endPoint, PlayerIdGenerator.GetPlayerIDNumber(playerId)));
+        Execute("GadgetLinks",     () => SendGadgetLinksPacket(endPoint));
+        Execute("TeleporterLinks", () => SendTeleporterLinksPacket(endPoint));
+        Execute("Prices",          () => SendPricesPacket(endPoint));
+        Execute("Weather",         () => SendWeatherPacket(endPoint));
+        Execute("PuzzleSlots",     () => SendPuzzleSlotsPacket(endPoint));
+        Execute("PlortDepositors", () => SendPlortDepositorsPacket(endPoint));
+        Execute("PrismaBarriers",  () => SendPrismaBarriersPacket(endPoint));
+        Execute("DroneCloud",      () => SendDroneCloudPacket(endPoint));
+        Execute("Components",      () => SendComponentsPacket(endPoint));
+        Execute("Conversations",   () => SendConversationsPacket(endPoint));
+        Execute("EventsRaised",    () => SendEventsRaisedPacket(endPoint));
+        Execute("Tornados",        () => SendTornadosPacket(endPoint));
 
         SrLogger.LogMessage($"Player {playerId} resynced!", $"Player {playerId} ({endPoint}) resynced!");
     }
@@ -112,65 +127,90 @@ internal sealed class ReSyncManager
 
         var clients = Main.Server.ClientManager.GetAllClients().ToList();
 
-        var gordoSlimesPacket       = CreateGordoSlimesPacket();
-        var switchesPacket          = CreateSwitchesPacket();
-        var plotsPacket             = CreatePlotsPacket();
-        var upgradesPacket          = CreateUpgradesPacket();
-        var refineryPacket          = CreateRefineryPacket();
-        var pediaPacket             = CreatePediaPacket();
-        var mapPacket               = CreateMapPacket();
-        var accessDoorsPacket       = CreateAccessDoorsPacket();
-        var resourceNodesPacket     = CreateResourceNodesPacket();
-        var treasurePodsPacket      = CreateTreasurePodsPacket();
-        var pricesPacket            = CreatePricesPacket();
-        var puzzleSlotsPacket       = CreatePuzzleSlotsPacket();
-        var plortDepositorsPacket   = CreatePlortDepositorsPacket();
-        var prismaBarriersPacket    = CreatePrismaBarriersPacket();
-        var componentsPacket        = CreateComponentsPacket();
-        var eventsRaisedPacket      = CreateEventsRaisedPacket();
+        var prepared = new List<(string Name, Action<IPEndPoint> Send)>();
 
-        var money = SceneContext.Instance.PlayerState.GetCurrency(
-            GameContext.Instance.LookupDirector._currencyList[0].Cast<ICurrency>());
-        var rainbowMoney = SceneContext.Instance.PlayerState.GetCurrency(
-            GameContext.Instance.LookupDirector._currencyList[1].Cast<ICurrency>());
+        void Prepare<T>(string name, Func<T> prepare) where T : IPacket
+        {
+            try
+            {
+                var packet = prepare();
+                if (packet is null)
+                {
+                    SrLogger.LogError($"Resync section '{name}' produced no packet, skipping.");
+                    return;
+                }
+
+                prepared.Add((name, endPoint => Main.Server.SendToClient(packet, endPoint)));
+            }
+            catch (Exception ex)
+            {
+                SrLogger.LogError($"Resync section '{name}' failed to build: {ex}");
+            }
+        }
+
+        Prepare("GordoSlimes",     CreateGordoSlimesPacket);
+        Prepare("Switches",        CreateSwitchesPacket);
+        Prepare("Plots",           CreatePlotsPacket);
+        Prepare("Upgrades",        CreateUpgradesPacket);
+        Prepare("Refinery",        CreateRefineryPacket);
+        Prepare("Pedia",           CreatePediaPacket);
+        Prepare("Map",             CreateMapPacket);
+        Prepare("AccessDoors",     CreateAccessDoorsPacket);
+        Prepare("ResourceNodes",   CreateResourceNodesPacket);
+        Prepare("TreasurePods",    CreateTreasurePodsPacket);
+        Prepare("Prices",          CreatePricesPacket);
+        Prepare("PuzzleSlots",     CreatePuzzleSlotsPacket);
+        Prepare("PlortDepositors", CreatePlortDepositorsPacket);
+        Prepare("PrismaBarriers",  CreatePrismaBarriersPacket);
+        Prepare("Components",      CreateComponentsPacket);
+        Prepare("EventsRaised",    CreateEventsRaisedPacket);
+
+        var money = 0;
+        var rainbowMoney = 0;
+        var currenciesOk = false;
+
+        Execute("Currencies", () =>
+        {
+            var playerState = SceneContext.Instance.PlayerState;
+            var currencyList = GameContext.Instance.LookupDirector._currencyList;
+
+            money        = playerState.GetCurrency(currencyList[0].Cast<ICurrency>());
+            rainbowMoney = playerState.GetCurrency(currencyList[1].Cast<ICurrency>());
+            currenciesOk = true;
+        });
 
         SrLogger.LogMessage("Resyncing all players...");
 
         foreach (var client in clients)
         {
-            var approvePacket = new ConnectionApprovePacket
+            var endPoint = client.EndPoint;
+            var playerId = client.PlayerId;
+
+            if (currenciesOk)
             {
-                InitialJoin = false,
-                PlayerId = client.PlayerId,
-                OtherPlayers = Array.ConvertAll(PlayerManager.GetAllPlayers().ToArray(),
-                    p => (p.PlayerId, p.Username)),
-                Money = money,
-                RainbowMoney = rainbowMoney,
-                AllowCheats = Main.AllowCheats
-            };
-            Main.Server.SendToClient(approvePacket,         client.EndPoint);
+                Execute("Approve", () =>
+                {
+                    var approvePacket = new ConnectionApprovePacket
+                    {
+                        InitialJoin = false,
+                        PlayerId = playerId,
+                        OtherPlayers = Array.ConvertAll(PlayerManager.GetAllPlayers().ToArray(),
+                            p => (p.PlayerId, p.Username)),
+                        Money = money,
+                        RainbowMoney = rainbowMoney,
+                        AllowCheats = Main.AllowCheats
+                    };
+                    Main.Server.SendToClient(approvePacket, endPoint);
+                });
+            }
 
-            Main.Server.SendToClient(gordoSlimesPacket,     client.EndPoint);
-            Main.Server.SendToClient(switchesPacket,        client.EndPoint);
-            Main.Server.SendToClient(plotsPacket,           client.EndPoint);
-            Main.Server.SendToClient(upgradesPacket,        client.EndPoint);
-            Main.Server.SendToClient(refineryPacket,        client.EndPoint);
-            Main.Server.SendToClient(pediaPacket,           client.EndPoint);
-            Main.Server.SendToClient(mapPacket,             client.EndPoint);
-            Main.Server.SendToClient(accessDoorsPacket,     client.EndPoint);
-            Main.Server.SendToClient(resourceNodesPacket,   client.EndPoint);
-            Main.Server.SendToClient(treasurePodsPacket,    client.EndPoint);
-            Main.Server.SendToClient(pricesPacket,          client.EndPoint);
-            Main.Server.SendToClient(puzzleSlotsPacket,     client.EndPoint);
-            Main.Server.SendToClient(plortDepositorsPacket, client.EndPoint);
-            Main.Server.SendToClient(prismaBarriersPacket,  client.EndPoint);
-            Main.Server.SendToClient(componentsPacket,      client.EndPoint);
-            Main.Server.SendToClient(eventsRaisedPacket,  client.EndPoint);
+            foreach (var (name, send) in prepared)
+                Execute(name, () => send(endPoint));
 
-            SendWeatherPacket(client.EndPoint);
-            SendActorsPacket(client.EndPoint, PlayerIdGenerator.GetPlayerIDNumber(client.PlayerId));
-            SendGadgetLinksPacket(client.EndPoint);
-            SendTeleporterLinksPacket(client.EndPoint);
+            Execute("Weather",         () => SendWeatherPacket(endPoint));
+            Execute("Actors",          () => SendActorsPacket(endPoint, PlayerIdGenerator.GetPlayerIDNumber(playerId)));
+            Execute("GadgetLinks",     () => SendGadgetLinksPacket(endPoint));
+            Execute("TeleporterLinks", () => SendTeleporterLinksPacket(endPoint));
         }
 
         SrLogger.LogMessage($"Resynced {clients.Count} players!");
