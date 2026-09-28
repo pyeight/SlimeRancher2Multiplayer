@@ -224,6 +224,7 @@ public sealed class Main : StarlightExpansionV01
         NetworkAmmoManager.Initialize();
         NetworkDroneManager.Initialize();
         NetworkEventManager.Initialize();
+        NetworkTreasurePodManager.Initialize();
     }
 
     internal static void SetConfigValue<T>(string key, T value)

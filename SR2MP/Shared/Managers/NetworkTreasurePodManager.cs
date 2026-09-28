@@ -8,11 +8,11 @@ internal static class NetworkTreasurePodManager
 {
     private static readonly Dictionary<string, Pod.State> PendingStates = new();
 
-    static NetworkTreasurePodManager()
+    internal static void Initialize()
     {
-        Main.Server.OnServerStarted +=      PendingStates.Clear;
+        Main.Server.OnServerStarted += PendingStates.Clear;
         Main.Client.OnConnected     += _ => PendingStates.Clear();
-        Main.Client.OnDisconnected  +=      PendingStates.Clear;
+        Main.Client.OnDisconnected  += PendingStates.Clear;
     }
 
     /// <summary>
