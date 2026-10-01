@@ -18,7 +18,7 @@ internal sealed class InitialPlortDepositorsHandler : BasePacketHandler<InitialP
             {
                 try
                 {
-                    NetworkPlortDepositorManager.ApplyState(depositor.ID, depositor.AmountDeposited);
+                    NetworkPlortDepositorManager.ApplyState(depositor.ID, depositor.AmountDeposited, true);
                 }
                 catch { /* silence */ }
             }

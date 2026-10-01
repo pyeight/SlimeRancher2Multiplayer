@@ -65,7 +65,7 @@ internal static class NetworkPlortDepositorManager
     /// Applies a received fill amount
     /// or caches it when the depositor's model does not exist yet.
     /// </summary>
-    internal static void ApplyState(string id, int amountDeposited)
+    internal static void ApplyState(string id, int amountDeposited, bool instant = false)
     {
         var depositors = SceneContext.Instance.GameModel?.depositors;
         if (depositors == null || !depositors.TryGetValue(id, out var model) || model == null)
@@ -95,10 +95,36 @@ internal static class NetworkPlortDepositorManager
             return;
 
         depositor.OnFilledChangedFromModel();
+        PlayFX(depositor, amountDeposited, instant);
 
         // the lock only re-evaluates when told to,
         // it requires an extra invitation
         depositor._puzLockable?.NotifySlotChanged(false);
+    }
+    
+    private static void PlayFX(PlortDepositor depositor, int amountDeposited, bool instant)
+    {
+        var fx = depositor._plortDepositorFX;
+        if (!fx)
+            return;
+
+        var max = depositor.FillAmount;
+        var transform = depositor.transform;
+
+        try
+        {
+            fx.DepositPlort(amountDeposited, max, transform.position, transform.rotation, instant);
+
+            if (amountDeposited < max)
+                return;
+
+            fx.FillDepositor(instant);
+            depositor.ActivateOnFill();
+        }
+        catch (Exception ex)
+        {
+            SrLogger.LogDebug($"Plort depositor FX failed: {ex.Message}");
+        }
     }
 
     /// <summary>
