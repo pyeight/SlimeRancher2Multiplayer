@@ -63,6 +63,19 @@ internal static class NetworkLandPlotManager
         model.typeId = plot.Type;
         model.upgrades = plot.Upgrades;
 
+        try
+        {
+            ApplyData(model, plot);
+        }
+        catch (Exception ex)
+        {
+            HandlingPacket = false;
+            SrLogger.LogWarning($"Failed to apply {plot.Data?.GetType().Name} for {plot.ID}: {ex.Message}");
+        }
+    }
+
+    private static void ApplyData(LandPlotModel model, InitialLandPlotsPacket.BasePlot plot)
+    {
         switch (plot.Data)
         {
             case InitialLandPlotsPacket.GardenData { Crop: 9 }:
@@ -146,15 +159,17 @@ internal static class NetworkLandPlotManager
 
             case InitialLandPlotsPacket.CoopPondData pond:
             {
-                var ammoType = plot.Type == LandPlot.Id.COOP ? FeederAmmo : PlortCollectorAmmo;
+                var ammoType = plot.Type == LandPlot.Id.COOP ? CoopAmmo : PlortCollectorAmmo;
                 var collectorAmmo = pond.CollectorAmmo!.ToGameAmmo();
                 model.siloAmmo[ammoType] = collectorAmmo._ammoModel;
 
                 if (!model.gameObj) break;
 
-                var pondStorage = model.gameObj.GetComponentInChildren<SiloStorage>(true);
-                if (pondStorage)
+                foreach (var pondStorage in model.gameObj.GetComponentsInChildren<SiloStorage>(true))
                 {
+                    if (pondStorage.AmmoSetReference.Guid != ammoType)
+                        continue;
+
                     pondStorage.Ammo = collectorAmmo;
                     pondStorage.SetModel(model);
                     pondStorage.Ammo.ApplySlotData(pond.CollectorAmmo);
