@@ -46,3 +46,21 @@ internal static class OnPlortDepositorModelSet
     public static void Postfix(PlortDepositor __instance, PlortDepositorModel model)
         => NetworkPlortDepositorManager.ApplyPendingState(__instance, model);
 }
+
+[HarmonyPatch(typeof(PlortDepositor), nameof(PlortDepositor.OnTriggerEnter))]
+internal static class OnPlortDepositorTriggerEnter
+{
+    public static void Prefix(PlortDepositor __instance, out int __state)
+        => __state = __instance._model?.AmountDeposited ?? -1;
+
+    public static void Postfix(PlortDepositor __instance, int __state)
+    {
+        if (HandlingPacket) return;
+        if (!Main.Server.IsRunning && !Main.Client.IsConnected) return;
+
+        var model = __instance._model;
+        if (model == null || __state < 0 || model.AmountDeposited == __state) return;
+
+        NetworkPlortDepositorManager.Broadcast(__instance);
+    }
+}
