@@ -10,6 +10,44 @@ namespace SR2MP.Shared.Managers;
 
 internal static partial class NetworkGadgetManager
 {
+    static NetworkGadgetManager()
+    {
+        Main.Server.OnServerStarted += RemoveGhostGadgets;
+        Main.Client.OnConnected     += _ => RemoveGhostGadgets();
+    }
+    
+    internal static void RemoveGhostGadgets()
+    {
+        try
+        {
+            foreach (var gadget in GameState.AllGadgets().ToArray())
+            {
+                if (gadget == null || GameState.TryGetIdentifiableModel(gadget.actorId, out _))
+                    continue;
+
+                SrLogger.LogWarning($"Removing ghost gadget {gadget.actorId.Value}");
+
+                var gameObject = gadget.GetGameObject();
+
+                HandlingPacket = true;
+                if (gameObject)
+                    Destroyer.DestroyGadget(gameObject, "SR2MP.RemoveGhostGadgets");
+                else
+                    GameState.DestroyGadgetModel(gadget);
+                HandlingPacket = false;
+
+                var mapDirector = SceneContext.Instance?.MapDirector;
+                if (mapDirector != null)
+                    mapDirector.DeregisterMarker(gadget);
+            }
+        }
+        catch (Exception ex)
+        {
+            HandlingPacket = false;
+            SrLogger.LogWarning($"Failed to remove ghost gadgets: {ex.Message}");
+        }
+    }
+
     internal static GadgetModel? CreateNetworkGadget(
         IdentifiableType type, ActorId actorId, SceneGroup scene, Vector3 position, Quaternion rotation,
         out GameObject gadget, Action<GadgetModel>? configure = null)
