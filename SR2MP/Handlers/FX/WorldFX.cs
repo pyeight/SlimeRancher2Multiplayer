@@ -11,9 +11,14 @@ internal sealed class WorldFXHandler : BasePacketHandler<WorldFXPacket>
 {
     protected override bool Handle(WorldFXPacket packet, IPEndPoint? _)
     {
-        if (!IsWorldSoundDictionary[packet.FX])
+        if (!IsWorldSoundDictionary.TryGetValue(packet.FX, out var isSound))
+            return true;
+
+        if (!isSound)
         {
-            var fxPrefab = FXManager.WorldFXMap[packet.FX];
+            if (!FXManager.WorldFXMap.TryGetValue(packet.FX, out var fxPrefab) || !fxPrefab)
+                return true;
+
             HandlingPacket = true;
             try
             {
@@ -28,7 +33,9 @@ internal sealed class WorldFXHandler : BasePacketHandler<WorldFXPacket>
         }
         else
         {
-            var cue = FXManager.WorldAudioCueMap[packet.FX];
+            if (!FXManager.WorldAudioCueMap.TryGetValue(packet.FX, out var cue) || !cue)
+                return true;
+
             RemoteFXManager.PlayTransientAudio(cue, packet.Position, WorldSoundVolumeDictionary[packet.FX]);
         }
 

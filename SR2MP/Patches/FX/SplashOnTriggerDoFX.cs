@@ -1,4 +1,5 @@
-﻿using HarmonyLib;
+using HarmonyLib;
+using SR2MP.Components.Actor;
 using SR2MP.Packets.FX;
 
 namespace SR2MP.Patches.FX;
@@ -10,8 +11,9 @@ internal static class SplashOnTriggerDoFX
     {
         if (!Main.Server.IsRunning && !Main.Client.IsConnected) return;
         if (HandlingPacket) return;
+        if (!collider) return;
 
-        if (collider != null && collider.gameObject == SceneContext.Instance.Player)
+        if (collider.gameObject == SceneContext.Instance.Player)
         {
             Main.SendToAllOrServer(new PlayerFXPacket
             {
@@ -19,6 +21,17 @@ internal static class SplashOnTriggerDoFX
                 Position = collider.transform.position,
                 Player = LocalID
             });
+
+            return;
         }
+        
+        var actor = collider.GetComponentInParent<NetworkActor>();
+        if (!actor || !actor.LocallyOwned) return;
+
+        Main.SendToAllOrServer(new WorldFXPacket
+        {
+            FX = WorldFXType.WaterSplash,
+            Position = collider.transform.position
+        });
     }
 }

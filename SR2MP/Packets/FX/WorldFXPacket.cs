@@ -20,6 +20,7 @@ internal struct WorldFXPacket : IPacket
         Incinerate,
         IncinerateSound,
         IncinerateHenSound,
+        WaterSplash,
         // FabricatorPurchaseGadget,
         // FabricatorPurchaseUpgrade,
     }
