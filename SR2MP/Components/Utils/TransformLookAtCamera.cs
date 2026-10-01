@@ -19,7 +19,8 @@ internal sealed class TransformLookAtCamera : MonoBehaviour
     {
         if (!playerCamera)
         {
-            playerCamera = SceneContext.Instance?.Camera.GetComponent<Camera>()!;
+            if (SceneContext.Instance && SceneContext.Instance.Camera)
+                playerCamera = SceneContext.Instance.Camera.GetComponent<Camera>();
             return;
         }
 
