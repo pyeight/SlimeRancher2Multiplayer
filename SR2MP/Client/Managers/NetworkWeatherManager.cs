@@ -69,6 +69,12 @@ internal static class NetworkWeatherManager
             return;
         }
 
+        if (!Director)
+        {
+            SrLogger.LogDebug("NetworkWeatherManager.Apply: WeatherDirector not ready");
+            return;
+        }
+        
         WeatherUpdateHelper.EnsureLookupInitialized();
         HandlingPacket = true;
 
@@ -95,6 +101,9 @@ internal static class NetworkWeatherManager
 
                 foreach (var forecast in forecastCopy)
                 {
+                    if (forecast.State == null)
+                        continue;
+
                     var patternInstance = Registry.GetWeatherPatternInstance(
                         zoneKey,
                         forecast.Pattern
