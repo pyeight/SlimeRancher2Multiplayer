@@ -4,6 +4,24 @@ using SR2MP.Packets.Utils;
 
 namespace SR2MP.Handlers.Internal;
 
+internal static class WorldlessPackets
+{
+    internal static readonly HashSet<PacketType> Types = new()
+    {
+        PacketType.Connect,
+        PacketType.ConnectionApprove,
+        PacketType.ConnectionDeny,
+        PacketType.Close,
+        PacketType.ResyncRequest,
+        PacketType.PlayerJoin,
+        PacketType.BroadcastPlayerJoin,
+        PacketType.PlayerLeave,
+        PacketType.BroadcastPlayerLeave,
+        PacketType.ModSync,
+        PacketType.ModSyncAck
+    };
+}
+
 internal abstract class BasePacketHandler<T> : IClientPacketHandler, IServerPacketHandler where T : IPacket, new()
 {
     public bool IsServerSide { protected get; set; }
@@ -24,6 +42,12 @@ internal abstract class BasePacketHandler<T> : IClientPacketHandler, IServerPack
     private void ProcessPacket(PacketReader reader, IPEndPoint? clientEp)
     {
         var packet = reader.ReadPacket<T>();
+
+        if (!WorldlessPackets.Types.Contains(packet.Type) && !GameStateLoaded)
+        {
+            SrLogger.LogDebug($"Dropped {typeof(T).Name}: no world loaded.");
+            return;
+        }
 
         bool shouldSend;
 
