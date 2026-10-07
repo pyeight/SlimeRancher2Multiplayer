@@ -3,6 +3,7 @@ using Il2CppMonomiPark.SlimeRancher.DataModel;
 using SR2MP.Handlers.Internal;
 using SR2MP.Packets.GordoSlime;
 using SR2MP.Packets.Utils;
+using SR2MP.Shared.Managers;
 
 namespace SR2MP.Handlers.GordoSlime;
 
@@ -29,6 +30,8 @@ internal sealed class GordoSlimeFeedHandler : BasePacketHandler<GordoSlimeFeedPa
 
             GameState.gordos.Add(packet.ID, gordoSlime);
         }
+
+        NetworkGordoSlimeManager.ApplyFeed(gordoSlime, packet.Favourite);
 
         return true;
     }

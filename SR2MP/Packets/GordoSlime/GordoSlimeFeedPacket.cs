@@ -11,6 +11,8 @@ internal sealed class GordoSlimeFeedPacket : IPacket
     public int RequiredFoodCount;
     public int GordoSlimeType;
 
+    public bool Favourite;
+
     public PacketType Type => PacketType.GordoSlimeFeed;
     public PacketReliability Reliability => PacketReliability.Reliable;
     public NetworkChannel Channel => NetworkChannel.WorldState;
@@ -21,6 +23,7 @@ internal sealed class GordoSlimeFeedPacket : IPacket
         writer.WritePackedInt(NewFoodCount);
         writer.WritePackedInt(RequiredFoodCount);
         writer.WritePackedInt(GordoSlimeType);
+        writer.WriteBool(Favourite);
     }
 
     public void Deserialise(PacketReader reader)
@@ -29,5 +32,6 @@ internal sealed class GordoSlimeFeedPacket : IPacket
         NewFoodCount = reader.ReadPackedInt();
         RequiredFoodCount = reader.ReadPackedInt();
         GordoSlimeType = reader.ReadPackedInt();
+        Favourite = reader.ReadBool();
     }
 }

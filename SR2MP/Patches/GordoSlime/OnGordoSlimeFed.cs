@@ -8,14 +8,18 @@ namespace SR2MP.Patches.GordoSlime;
 [HarmonyPatch(typeof(GordoEat), nameof(GordoEat.DoEat))]
 internal static class OnGordoSlimeFed
 {
-    public static void Postfix(GordoEat __instance)
+    public static void Prefix(GordoEat __instance, GameObject obj, out bool __state)
+        => __state = NetworkGordoSlimeManager.IsFavouriteFood(__instance, obj);
+
+    public static void Postfix(GordoEat __instance, bool __state)
     {
         var packet = new GordoSlimeFeedPacket
         {
             ID = __instance.Id,
             NewFoodCount = __instance.GordoModel.GordoEatenCount,
             RequiredFoodCount = __instance.GordoModel.targetCount,
-            GordoSlimeType = NetworkActorManager.GetPersistentID(__instance.GordoModel.identifiableType)
+            GordoSlimeType = NetworkActorManager.GetPersistentID(__instance.GordoModel.identifiableType),
+            Favourite = __state
         };
         Main.SendToAllOrServer(packet);
 

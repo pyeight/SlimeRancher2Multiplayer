@@ -6,6 +6,7 @@ namespace SR2MP.Shared.Managers;
 internal static class NetworkGordoSlimeManager
 {
     private const float GordoSlimeBurstVolume = 1f;
+    private const float GordoSlimeEatVolume = 1f;
     
     private static readonly HashSet<string> PoppedGordoSlimeIds = new();
     private static readonly HashSet<string> RewardsGivenIds = new();
@@ -75,6 +76,69 @@ internal static class NetworkGordoSlimeManager
         return null;
     }
     
+    internal static bool IsFavouriteFood(GordoEat gordoSlime, GameObject food)
+    {
+        if (!food) return false;
+
+        var eatMap = gordoSlime.SlimeDefinition?.Diet?.EatMap;
+        if (eatMap == null) return false;
+
+        var foodType = food.GetComponent<Identifiable>()?.identType;
+        if (foodType == null) return false;
+
+        foreach (var entry in eatMap)
+        {
+            if (entry.EatsIdent == foodType)
+                return entry.IsFavorite;
+        }
+
+        return false;
+    }
+    
+    internal static void ApplyFeed(GordoModel model, bool favourite)
+    {
+        if (!model.gameObj) return;
+
+        var gordoSlime = model.gameObj.GetComponent<GordoEat>();
+        if (!gordoSlime) return;
+
+        HandlingPacket = true;
+        try
+        {
+            var fx = favourite ? gordoSlime.EatFavoriteFX : gordoSlime.EatFX;
+            if (fx)
+                FXHelpers.SpawnAndPlayFX(fx, gordoSlime.transform.position, Quaternion.identity);
+
+            if (gordoSlime.EatCue)
+                RemoteFXManager.PlayTransientAudio(gordoSlime.EatCue, gordoSlime.transform.position, GordoSlimeEatVolume);
+
+            model.NotifyParticipants();
+        }
+        catch (Exception ex)
+        {
+            SrLogger.LogWarning($"Could not play gordo slime eat FX: {ex.Message}");
+        }
+
+        HandlingPacket = false;
+    }
+    
+    internal static void NotifyChange(GordoModel model)
+    {
+        if (!model.gameObj) return;
+
+        HandlingPacket = true;
+        try
+        {
+            model.NotifyParticipants();
+        }
+        catch (Exception ex)
+        {
+            SrLogger.LogWarning($"Could not notify gordo slime participants: {ex.Message}");
+        }
+
+        HandlingPacket = false;
+    }
+
     internal static void Burst(GordoEat gordoSlimeEat)
     {
         if (gordoSlimeEat == null) return;
