@@ -10,7 +10,6 @@ internal sealed partial class NetworkActor
     private float4 lastSentEmotions;
     private bool lastSentSleeping;
     private ResourceCycle.State lastSentResourceState;
-    private float lastSentResourceScale = 1f;
     private bool lastSentInvulnerable;
     private float lastSentInvulnerablePeriod;
 
@@ -56,8 +55,7 @@ internal sealed partial class NetworkActor
         }
 
         if (isResource && cycle?._model != null)
-            return cycle._model.state != lastSentResourceState
-                   || Mathf.Abs(GetResourceScaleRatio() - lastSentResourceScale) > 0.02f;
+            return cycle._model.state != lastSentResourceState;
 
         if (isPlort)
         {
@@ -96,21 +94,18 @@ internal sealed partial class NetworkActor
         {
             var currentState    = cycle!._model!.state;
             var currentProgress = cycle._model.progressTime;
-            var currentScale    = GetResourceScaleRatio();
-            
+
             if (IsResourceFrozen(currentProgress))
                 currentProgress = knownProgressTime;
 
-            lastSentResourceState    = currentState;
-            lastSentResourceScale    = currentScale;
+            lastSentResourceState = currentState;
 
             return new ActorStatePacket
             {
                 ActorId          = actorId,
                 UpdateType       = ActorUpdateType.Resource,
                 ResourceState    = currentState,
-                ResourceProgress = currentProgress,
-                ResourceScale    = currentScale
+                ResourceProgress = currentProgress
             };
         }
         

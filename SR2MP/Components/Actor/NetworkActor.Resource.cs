@@ -1,4 +1,6 @@
-﻿using SR2MP.Packets.Actor;
+using System.Collections;
+using MelonLoader;
+using SR2MP.Packets.Actor;
 
 namespace SR2MP.Components.Actor;
 
@@ -16,7 +18,10 @@ internal sealed partial class NetworkActor
     
     private const float ScaleTolerance = 0.02f;
 
-    private float lastScaleChange;
+    // ResourceCycle.VIBRATE_AMPLITUDE
+    private const float VibrationAmplitude = 0.033f;
+    
+    private int shake;
     
     internal static float ScaleForState(ResourceCycle.State state)
         => state == ResourceCycle.State.UNRIPE ? UnripeScale : FullScale;
@@ -103,14 +108,19 @@ internal sealed partial class NetworkActor
 
     private void HandleCycleReleasing()
     {
-        if (CycleReleasing != cachedCycleReleasing)
+        if (CycleReleasing != cachedCycleReleasing && CycleReleasing == true)
         {
-            if (CycleReleasing == true)
-            {
-                var actorId = ActorId;
+            var actorId = ActorId;
 
-                if (actorId.Value != 0)
-                    Main.SendToAllOrServer(new ActorTransferPacket { ActorId = actorId, OwnerId = LocalID });
+            if (actorId.Value != 0)
+            {
+                Main.SendToAllOrServer(new ActorTransferPacket { ActorId = actorId, OwnerId = LocalID });
+                
+                Main.SendToAllOrServer(new ResourceShakePacket
+                {
+                    ActorId  = actorId,
+                    Duration = cycle!.ReleasePrepTime
+                });
             }
         }
 
@@ -118,30 +128,48 @@ internal sealed partial class NetworkActor
     }
 
     /// <summary>
-    /// Applies the correct size the current state of the resource should be at.
+    /// Applies the wobble while a resource is being harvested
     /// </summary>
+    internal void ShakeForRelease(float duration)
+    {
+        if (!cycle?.ToShake || duration <= 0f)
+            return;
+
+        MelonCoroutines.Start(ShakeRoutine(++shake, duration));
+    }
+
+    private IEnumerator ShakeRoutine(int generation, float duration)
+    {
+        var toShake = cycle!.ToShake;
+        var origin  = cycle._toShakeDefaultPos;
+        var elapsed = 0f;
+
+        while (elapsed < duration && toShake && generation == shake)
+        {
+            toShake.localPosition = origin + (UnityEngine.Random.insideUnitSphere * VibrationAmplitude);
+
+            elapsed += UnityEngine.Time.deltaTime;
+            yield return null;
+        }
+
+        if (toShake)
+            toShake.localPosition = origin;
+    }
+
     private void RescaleResource()
     {
         if (cycle?._model == null || cycle._defaultScale.x <= 0f)
             return;
 
-        var ratio = GetResourceScaleRatio();
-        
-        if (cycle._model.state == ResourceCycle.State.UNRIPE)
-        {
-            if (ratio > UnripeScale + ScaleTolerance)
-                ApplyResourceScale(UnripeScale);
+        var target = ScaleForState(cycle._model.state);
+        var ratio  = GetResourceScaleRatio();
 
-            return;
-        }
-
-        if (ratio >= FullScale - ScaleTolerance)
-            return;
-        
-        if (UnityEngine.Time.time - lastScaleChange < RipenScaleTime)
+        if (Mathf.Abs(ratio - target) <= ScaleTolerance)
             return;
 
-        ApplyResourceScale(FullScale);
+        var step = (FullScale - UnripeScale) / RipenScaleTime * UnityEngine.Time.deltaTime;
+
+        ApplyResourceScale(Mathf.MoveTowards(ratio, target, step));
     }
 
     private float GetResourceScaleRatio()
@@ -159,9 +187,6 @@ internal sealed partial class NetworkActor
 
         if (ratio <= 0f)
             ratio = ScaleForState(cycle._model?.state ?? ResourceCycle.State.RIPE);
-        
-        if (Mathf.Abs(GetResourceScaleRatio() - ratio) > ScaleTolerance)
-            lastScaleChange = UnityEngine.Time.time;
 
         transform.localScale = cycle._defaultScale * ratio;
     }
@@ -228,7 +253,9 @@ internal sealed partial class NetworkActor
     {
         ApplyResourceScale(UnripeScale);
 
-        if (cycle._vacuumable)
+        if (!cycle) return;
+        
+        if (cycle!._vacuumable)
             cycle._vacuumable.enabled = false;
 
         if (rigidbody && cycle._joint != null)
