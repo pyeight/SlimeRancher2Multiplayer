@@ -1,4 +1,5 @@
 using System.Net;
+using SR2MP.Shared.Managers;
 using SR2MP.Handlers.Internal;
 using SR2MP.Packets.Pedia;
 using SR2MP.Packets.Utils;
@@ -10,11 +11,16 @@ internal sealed class SlimePediaUnlockHandler : BasePacketHandler<PediaUnlockPac
 {
     protected override bool Handle(PediaUnlockPacket packet, IPEndPoint? _)
     {
+        var entry = NetworkPediaManager.GetEntry(packet.ID);
+        
+        if (entry == null)
+        {
+            SrLogger.LogDebug($"Pedia: no entry called '{packet.ID}' here, so it was not unlocked.");
+            return true;
+        }
+
         HandlingPacket = true;
-        SceneContext.Instance.PediaDirector.Unlock(
-            GameContext.Instance.AutoSaveDirector
-                ._saveReferenceTranslation._pediaEntryLookup[packet.ID],
-            packet.Popup);
+        SceneContext.Instance.PediaDirector.Unlock(entry, packet.Popup);
         HandlingPacket = false;
 
         return true;
