@@ -20,7 +20,13 @@ internal sealed class SlimePediaUnlockHandler : BasePacketHandler<PediaUnlockPac
         }
 
         HandlingPacket = true;
-        SceneContext.Instance.PediaDirector.Unlock(entry, packet.Popup);
+        var director = SceneContext.Instance.PediaDirector;
+
+        if (packet.Popup && director.IsUnlocked(entry))
+            director.ShowPopupIfUnlocked(entry);
+        else
+            director.Unlock(entry, packet.Popup);
+
         HandlingPacket = false;
 
         return true;
