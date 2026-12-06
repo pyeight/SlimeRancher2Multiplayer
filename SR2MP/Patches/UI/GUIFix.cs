@@ -4,29 +4,34 @@ using Type = Il2CppSystem.Type;
 
 namespace SR2MP.Patches.UI;
 
-[HarmonyPatch(typeof(GUIStateObjects))]
 internal static class GUIStateObjectsMultiPatch
 {
     private static Dictionary<int, Il2CppSystem.Object> stateCache = new();
 
-    [HarmonyPrefix, HarmonyPatch(nameof(GUIStateObjects.QueryStateObject))]
-    internal static bool QueryStateObject(Type t, int controlID, ref Il2CppSystem.Object __result)
+    [HarmonyPatch(typeof(GUIStateObjects), nameof(GUIStateObjects.QueryStateObject))]
+    internal static class QueryStateObject
     {
-        var il2CppObject = stateCache[controlID];
-        __result = (t.IsInstanceOfType(il2CppObject) ? il2CppObject : null)!;
-        return false;
+        public static bool Prefix(Type t, int controlID, ref Il2CppSystem.Object __result)
+        {
+            var il2CppObject = stateCache[controlID];
+            __result = (t.IsInstanceOfType(il2CppObject) ? il2CppObject : null)!;
+            return false;
+        }
     }
 
-    [HarmonyPrefix, HarmonyPatch(nameof(GUIStateObjects.GetStateObject))]
-    public static bool GetStateObject(Type t, int controlID, ref Il2CppSystem.Object __result)
+    [HarmonyPatch(typeof(GUIStateObjects), nameof(GUIStateObjects.GetStateObject))]
+    internal static class GetStateObject
     {
-        if (!stateCache.TryGetValue(controlID, out var instance) || instance.GetIl2CppType() != t)
+        public static bool Prefix(Type t, int controlID, ref Il2CppSystem.Object __result)
         {
-            instance = Activator.CreateInstance(t);
-            stateCache[controlID] = instance;
-        }
+            if (!stateCache.TryGetValue(controlID, out var instance) || instance.GetIl2CppType() != t)
+            {
+                instance = Activator.CreateInstance(t);
+                stateCache[controlID] = instance;
+            }
 
-        __result = instance;
-        return false;
+            __result = instance;
+            return false;
+        }
     }
 }

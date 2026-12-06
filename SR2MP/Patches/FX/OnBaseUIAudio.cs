@@ -8,8 +8,7 @@ namespace SR2MP.Patches.FX;
 [HarmonyPatch(typeof(BaseUI), nameof(BaseUI.Play))]
 internal static class OnPlayUIAudio
 {
-    [HarmonyPrefix]
-    public static bool OnPlay(SECTR_AudioCue cue)
+    public static bool Prefix(SECTR_AudioCue cue)
     {
         if (!SceneContext.Instance)
             return true;

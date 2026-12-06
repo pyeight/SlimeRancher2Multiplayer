@@ -4,25 +4,27 @@ using SR2MP.Packets.Switch;
 
 namespace SR2MP.Patches.Switches;
 
-[HarmonyPatch]
 internal static class OnSwitchActivated
 {
-    [HarmonyPostfix, HarmonyPatch(typeof(WorldStatePrimarySwitch), nameof(WorldStatePrimarySwitch.SetStateForAll))]
-    public static void SetPrimary(WorldStatePrimarySwitch __instance, SwitchHandler.State state, bool immediate)
+    [HarmonyPatch(typeof(WorldStatePrimarySwitch), nameof(WorldStatePrimarySwitch.SetStateForAll))]
+    internal static class Primary
     {
-        SendPacket(state, __instance.SwitchDefinition.ID, immediate);
+        public static void Postfix(WorldStatePrimarySwitch __instance, SwitchHandler.State state, bool immediate)
+            => Announce(__instance.SwitchDefinition.ID, state, immediate);
     }
 
-    [HarmonyPostfix, HarmonyPatch(typeof(WorldStateSecondarySwitch), nameof(WorldStateSecondarySwitch.SetState))]
-    public static void SetSecondary(WorldStateSecondarySwitch __instance, SwitchHandler.State state, bool immediate)
+    [HarmonyPatch(typeof(WorldStateSecondarySwitch), nameof(WorldStateSecondarySwitch.SetState))]
+    internal static class Secondary
     {
-        SendPacket(state, __instance._primary.SwitchDefinition.ID, immediate);
+        public static void Postfix(WorldStateSecondarySwitch __instance, SwitchHandler.State state, bool immediate)
+            => Announce(__instance._primary.SwitchDefinition.ID, state, immediate);
     }
 
-    [HarmonyPostfix, HarmonyPatch(typeof(WorldStateInvisibleSwitch), nameof(WorldStateInvisibleSwitch.SetStateForAll))]
-    public static void SetInvisible(WorldStateInvisibleSwitch __instance, SwitchHandler.State state, bool immediate)
+    [HarmonyPatch(typeof(WorldStateInvisibleSwitch), nameof(WorldStateInvisibleSwitch.SetStateForAll))]
+    internal static class Invisible
     {
-        SendPacket(state, __instance.SwitchDefinition.ID, immediate);
+        public static void Postfix(WorldStateInvisibleSwitch __instance, SwitchHandler.State state, bool immediate)
+            => Announce(__instance.SwitchDefinition.ID, state, immediate);
     }
 
     private static void SendPacket(SwitchHandler.State state, string id, bool immediate)

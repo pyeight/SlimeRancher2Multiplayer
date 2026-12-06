@@ -3,14 +3,14 @@ using Il2CppMonomiPark.SlimeRancher.UI;
 
 namespace SR2MP.Patches.UI;
 
-[HarmonyPatch]
-internal static class RanchHouseUIPatch
+[HarmonyPatch(typeof(RanchHouseUI), nameof(RanchHouseUI.Awake))]
+internal static class OnRanchHouseUIOpen
 {
-    [HarmonyPatch(typeof(RanchHouseUI), nameof(RanchHouseUI.Awake))]
-    [HarmonyPostfix]
-    private static void OnOpen() => IsInRanchHouse = true;
+    public static void Postfix() => IsInRanchHouse = true;
+}
 
-    [HarmonyPatch(typeof(RanchHouseUI), nameof(RanchHouseUI.OnDestroy))]
-    [HarmonyPostfix]
-    private static void OnClose() => IsInRanchHouse = false;
+[HarmonyPatch(typeof(RanchHouseUI), nameof(RanchHouseUI.OnDestroy))]
+internal static class OnRanchHouseUIClose
+{
+    public static void Postfix() => IsInRanchHouse = false;
 }

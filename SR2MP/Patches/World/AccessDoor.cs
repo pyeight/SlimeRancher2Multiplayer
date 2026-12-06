@@ -4,10 +4,10 @@ using SR2MP.Packets.World;
 
 namespace SR2MP.Patches.World;
 
-[HarmonyPatch(typeof(AccessDoor), nameof(AccessDoor.CurrState),  MethodType.Setter)]
+[HarmonyPatch(declaringType: typeof(AccessDoor), methodName: nameof(AccessDoor.CurrState), methodType: MethodType.Setter)]
 internal static class OnAccessDoorUnlock
 {
-    public static void Postfix(AccessDoor __instance, AccessDoor.State value)
+    public static void Postfix(AccessDoor.State value, AccessDoor __instance)
     {
         if (HandlingPacket) return;
         

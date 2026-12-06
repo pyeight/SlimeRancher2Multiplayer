@@ -4,11 +4,10 @@ using SR2MP.Packets.World;
 
 namespace SR2MP.Patches.Weather;
 
-[HarmonyPatch]
+[HarmonyPatch(typeof(LightningStrike), nameof(LightningStrike.Start))]
 internal static class OnLightningActivate
 {
-    [HarmonyPatch(typeof(LightningStrike), nameof(LightningStrike.Start)), HarmonyPostfix]
-    public static void StartPostfix(LightningStrike __instance)
+    public static void Postfix(LightningStrike __instance)
     {
         if (__instance.gameObject.name.Contains("(net)"))
             return;
@@ -16,9 +15,12 @@ internal static class OnLightningActivate
         var packet = new LightningStrikePacket { Position = __instance.transform.position };
         Main.SendToAllOrServer(packet);
     }
+}
 
-    [HarmonyPatch(typeof(LightningStrike), nameof(LightningStrike.Awake)), HarmonyPostfix]
-    public static void AwakePostfix(LightningStrike __instance)
+[HarmonyPatch(typeof(LightningStrike), nameof(LightningStrike.Awake))]
+internal static class OnLightningAwake
+{
+    public static void Postfix(LightningStrike __instance)
     {
         if (Main.Client.IsConnected && !Main.Server.IsRunning)
         {

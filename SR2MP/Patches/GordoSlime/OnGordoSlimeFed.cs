@@ -5,7 +5,7 @@ using SR2MP.Shared.Managers;
 
 namespace SR2MP.Patches.GordoSlime;
 
-[HarmonyPatch(typeof(GordoEat), nameof(GordoEat.DoEat))]
+[HarmonyPatch(declaringType: typeof(GordoEat), methodName: nameof(GordoEat.DoEat))]
 internal static class OnGordoSlimeFed
 {
     public static void Prefix(GordoEat __instance, GameObject obj, out bool __state)
