@@ -2,7 +2,6 @@ using System.Collections;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
 using Il2CppMonomiPark.SlimeRancher.SceneManagement;
 using SR2MP.Components.Actor;
-using SR2MP.Packets.Actor;
 
 namespace SR2MP.Shared.Managers;
 
