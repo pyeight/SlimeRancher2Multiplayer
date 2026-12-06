@@ -8,20 +8,7 @@ namespace SR2MP.Patches.General;
 internal static class OnSaveGame
 {
     public static void Prefix(FileStorageProvider __instance, string name)
-        => SaveBackupManager.BackupOnce(__instance.savePath, name);
-}
-
-[HarmonyPatch(typeof(FileStorageProvider), nameof(FileStorageProvider.GetGameData))]
-internal static class OnLoadGame
-{
-    public static void Prefix(FileStorageProvider __instance, string fileName)
-        => SaveBackupManager.TrackSave(__instance.savePath, fileName);
-}
-
-[HarmonyPatch(typeof(AutoSaveDirector), nameof(AutoSaveDirector.OnSessionEnded))]
-internal static class OnSaveSessionEnded
-{
-    public static void Postfix() => SaveBackupManager.ResetSession();
+        => SaveBackupManager.BackupOnce(name);
 }
 
 [HarmonyPatch(typeof(SceneContext), nameof(SceneContext.Start))]
