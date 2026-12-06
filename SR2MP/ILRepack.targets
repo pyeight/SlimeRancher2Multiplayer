@@ -1,0 +1,16 @@
+<Project>
+  <Target Name="ILRepackMerge" AfterTargets="Build">
+    <ItemGroup>
+      <MergeInputAssembly Include="$(TargetPath)" />
+      <MergeInputAssembly Include="$(MSBuildProjectDirectory)\Bundled\Lattice.dll" />
+    </ItemGroup>
+    <ILRepack
+      Parallel="true"
+      DebugInfo="true"
+      Internalize="true"
+      InputAssemblies="@(MergeInputAssembly)"
+      LibraryPath="$(MSBuildProjectDirectory)\libraries"
+      OutputFile="$(TargetPath)" />
+    <Message Importance="high" Text="SR2MP: Lattice merged into $(TargetPath)" />
+  </Target>
+</Project>

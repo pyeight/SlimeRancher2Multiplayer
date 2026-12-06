@@ -1,4 +1,5 @@
 using System.Net;
+using SR2MP.Net;
 using SR2MP.Packets;
 using SR2MP.Packets.Internal;
 using SR2MP.Packets.Utils;
@@ -13,11 +14,18 @@ internal sealed class ConnectHandler : BasePacketHandler<ConnectPacket>
         if (clientEp == null)
             return false;
 
-        SrLogger.LogMessage(
-            $"Connect request received with PlayerId: {packet.PlayerId}",
-            $"Connect request from {clientEp} with PlayerId: {packet.PlayerId}");
+        var playerId = Main.Server.PlayerIdOf(clientEp);
 
-        Main.Server.ClientManager.AddClient(clientEp, packet.PlayerId);
+        if (playerId == null)
+            return false;
+
+        SrLogger.LogMessage(
+            $"Connect request received with PlayerId: {playerId}",
+            $"Connect request from {clientEp} with PlayerId: {playerId}");
+
+        Main.Server.ClientManager.AddClient(clientEp, playerId);
+
+        PlayerIndex.HostJoin(playerId, packet.Username, Main.Server.IsVerified(clientEp));
 
         var informPacket = new EmptyPacket()
         {

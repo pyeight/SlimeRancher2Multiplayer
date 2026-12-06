@@ -1,310 +1,261 @@
-using System.Buffers;
-using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Text;
 using JetBrains.Annotations;
 using SR2MP.Shared.Utils;
 using Unity.Mathematics;
-using System.Runtime.InteropServices;
+using LCount = Lattice.Packets.CountType;
+using LWriter = Lattice.Packets.PacketWriter;
 
 namespace SR2MP.Packets.Utils;
 
 /// <summary>
-/// A reusable writer for packing data into a byte buffer for network transmission.
+/// Writes a packet into a Lattice writer, with the game's types on top.
 /// </summary>
 [PublicApi]
 public sealed class PacketWriter : PacketBuffer
 {
-    private int size;
+    private LWriter? inner;
+    private bool owned;
 
-    /// <summary>
-    /// Gets the total size of the data written to this buffer.
-    /// </summary>
-    // ReSharper disable once ConvertToAutoPropertyWithPrivateSetter
-    public override int DataSize => size;
+    private LWriter Writer => inner ?? throw new InvalidOperationException("PacketWriter is already recycled!");
+
+    private protected override Lattice.Packets.PacketBuffer Inner => Writer;
 
     /// <summary>
     /// Initialises a new instance of the <see cref="PacketWriter"/> class.
     /// </summary>
     [Obsolete("Use PacketWriter.Borrow instead!", true)]
-    public PacketWriter() : base(0) { }
-
-    /// <summary>
-    /// Ensures that the writer has enough space to write the provided number of bytes.
-    /// </summary>
-    /// <param name="bytesToAdd">The number of bytes to add.</param>
-    /// <exception cref="InvalidOperationException">Thrown if the writer is recycled or detached.</exception>
-    private void EnsureCapacity(int bytesToAdd)
-    {
-        if (IsRecycled)
-            throw new InvalidOperationException("PacketWriter is already recycled!");
-
-        if (buffer == null)
-            throw new InvalidOperationException("The buffer has been detached and is no longer available.");
-
-        if (currentBitIndex > 0)
-            FlushPackedByte();
-
-        if (position + bytesToAdd > buffer.Length)
-            ResizeBuffer(bytesToAdd);
-    }
-
-    private void ResizeBuffer(int bytesToAdd)
-    {
-        var newSize = Math.Max(position + bytesToAdd, buffer!.Length * 2);
-        var newBuffer = ArrayPool<byte>.Shared.Rent(newSize);
-        buffer.AsSpan(0, position).CopyTo(newBuffer);
-        ArrayPool<byte>.Shared.Return(buffer);
-        buffer = newBuffer;
-    }
+    public PacketWriter() { }
 
     /// <summary>
     /// Writes a byte.
     /// </summary>
     /// <param name="value">The byte to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteByte(byte value) => WriteAlloc(1)[0] = value;
+    public void WriteByte(byte value) => Writer.WriteByte(value);
 
     /// <summary>
-    /// Writes a boolean.
+    /// Writes a bool.
     /// </summary>
-    /// <param name="value">The boolean to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
+    /// <param name="value">The bool to write.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteBool(bool value) => WriteByte((byte)(value ? 1 : 0));
+    public void WriteBool(bool value) => Writer.WriteBool(value);
 
     /// <summary>
     /// Writes an sbyte.
     /// </summary>
     /// <param name="value">The sbyte to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteSByte(sbyte value) => WriteByte((byte)value);
+    public void WriteSByte(sbyte value) => Writer.WriteSByte(value);
 
     /// <summary>
     /// Writes a short.
     /// </summary>
     /// <param name="value">The short to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteShort(short value) => BinaryPrimitives.WriteInt16LittleEndian(WriteAlloc(2), value);
+    public void WriteShort(short value) => Writer.WriteShort(value);
 
     /// <summary>
     /// Writes a ushort.
     /// </summary>
     /// <param name="value">The ushort to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteUShort(ushort value) => BinaryPrimitives.WriteUInt16LittleEndian(WriteAlloc(2), value);
+    public void WriteUShort(ushort value) => Writer.WriteUShort(value);
 
     /// <summary>
     /// Writes an int.
     /// </summary>
     /// <param name="value">The int to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteInt(int value) => BinaryPrimitives.WriteInt32LittleEndian(WriteAlloc(4), value);
+    public void WriteInt(int value) => Writer.WriteInt(value);
 
     /// <summary>
     /// Writes a uint.
     /// </summary>
     /// <param name="value">The uint to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteUInt(uint value) => BinaryPrimitives.WriteUInt32LittleEndian(WriteAlloc(4), value);
+    public void WriteUInt(uint value) => Writer.WriteUInt(value);
 
     /// <summary>
     /// Writes a float.
     /// </summary>
     /// <param name="value">The float to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteFloat(float value) => BinaryPrimitives.WriteSingleLittleEndian(WriteAlloc(4), value);
+    public void WriteFloat(float value) => Writer.WriteFloat(value);
 
     /// <summary>
     /// Writes a long.
     /// </summary>
     /// <param name="value">The long to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteLong(long value) => BinaryPrimitives.WriteInt64LittleEndian(WriteAlloc(8), value);
+    public void WriteLong(long value) => Writer.WriteLong(value);
 
     /// <summary>
     /// Writes a ulong.
     /// </summary>
     /// <param name="value">The ulong to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteULong(ulong value) => BinaryPrimitives.WriteUInt64LittleEndian(WriteAlloc(8), value);
+    public void WriteULong(ulong value) => Writer.WriteULong(value);
 
     /// <summary>
     /// Writes a double.
     /// </summary>
     /// <param name="value">The double to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteDouble(double value) => BinaryPrimitives.WriteDoubleLittleEndian(WriteAlloc(8), value);
+    public void WriteDouble(double value) => Writer.WriteDouble(value);
 
     /// <summary>
     /// Writes a decimal.
     /// </summary>
     /// <param name="value">The decimal to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteDecimal(decimal value) => MemoryMarshal.Write(WriteAlloc(16), ref value);
+    public void WriteDecimal(decimal value) => Writer.WriteDecimal(value);
 
     /// <summary>
-    /// Writes a Half.
+    /// Writes a half.
     /// </summary>
-    /// <param name="value">The Half to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
+    /// <param name="value">The half to write.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteHalf(Half value) => BinaryPrimitives.WriteHalfLittleEndian(WriteAlloc(2), value);
+    public void WriteHalf(Half value) => Writer.WriteShort(BitConverter.HalfToInt16Bits(value));
 
     /// <summary>
     /// Writes a char.
     /// </summary>
     /// <param name="value">The char to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteChar(char value) => BinaryPrimitives.WriteUInt16LittleEndian(WriteAlloc(2), value);
+    public void WriteChar(char value) => Writer.WriteChar(value);
 
     /// <summary>
     /// Writes a Color32.
     /// </summary>
     /// <param name="value">The Color32 to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     public void WriteColor32(Color32 value)
     {
-        var span = WriteAlloc(4);
-        span[0] = value.r;
-        span[1] = value.g;
-        span[2] = value.b;
-        span[3] = value.a;
+        var writer = Writer;
+
+        writer.WriteByte(value.r);
+        writer.WriteByte(value.g);
+        writer.WriteByte(value.b);
+        writer.WriteByte(value.a);
     }
 
     /// <summary>
     /// Writes a span of floats.
     /// </summary>
-    /// <param name="values">The span to write.</param>
-    public void WriteFloats(ReadOnlySpan<float> values)
-    {
-        var span = WriteAlloc(values.Length * 4);
-
-        for (var i = 0; i < values.Length; i++)
-            BinaryPrimitives.WriteSingleLittleEndian(span[(i * 4)..], values[i]);
-    }
+    /// <param name="values">The floats to write.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteFloats(ReadOnlySpan<float> values) => Writer.WriteFloats(values);
 
     /// <summary>
     /// Writes a Vector2.
     /// </summary>
     /// <param name="value">The Vector2 to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteVector2(Vector2 value) => WriteFloats(stackalloc float[2] { value.x, value.y });
+    public void WriteVector2(Vector2 value) => Writer.WriteFloats(stackalloc float[2] { value.x, value.y });
 
     /// <summary>
     /// Writes a Vector3.
     /// </summary>
     /// <param name="value">The Vector3 to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteVector3(Vector3 value) => WriteFloats(stackalloc float[3] { value.x, value.y, value.z });
+    public void WriteVector3(Vector3 value) => Writer.WriteFloats(stackalloc float[3] { value.x, value.y, value.z });
 
     /// <summary>
     /// Writes a Quaternion.
     /// </summary>
     /// <param name="value">The Quaternion to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteQuaternion(Quaternion value) => WriteFloats(stackalloc float[4] { value.x, value.y, value.z, value.w });
+    public void WriteQuaternion(Quaternion value) => Writer.WriteFloats(stackalloc float[4] { value.x, value.y, value.z, value.w });
+
+    /// <summary>
+    /// Writes a Quaternion packed into four bytes.
+    /// </summary>
+    /// <param name="value">The Quaternion to write.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WritePackedQuaternion(Quaternion value) => Writer.WriteUInt(QuaternionCodec.Pack(value));
 
     /// <summary>
     /// Writes a float4.
     /// </summary>
     /// <param name="value">The float4 to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteFloat4(float4 value) => WriteFloats(stackalloc float[4] { value.x, value.y, value.z, value.w });
+    public void WriteFloat4(float4 value) => Writer.WriteFloats(stackalloc float[4] { value.x, value.y, value.z, value.w });
+
+    /// <summary>
+    /// Writes a float4 as four halves.
+    /// </summary>
+    /// <param name="value">The float4 to write.</param>
+    public void WriteHalfFloat4(float4 value)
+    {
+        WriteHalf((Half)value.x);
+        WriteHalf((Half)value.y);
+        WriteHalf((Half)value.z);
+        WriteHalf((Half)value.w);
+    }
 
     /// <summary>
     /// Writes a Color.
     /// </summary>
     /// <param name="value">The Color to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteColor(Color value) => WriteFloats(stackalloc float[4] { value.r, value.g, value.b, value.a });
+    public void WriteColor(Color value) => Writer.WriteFloats(stackalloc float[4] { value.r, value.g, value.b, value.a });
 
     /// <summary>
     /// Writes a DateTime.
     /// </summary>
     /// <param name="value">The DateTime to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
-    public void WriteDateTime(DateTime value) => WriteLong(value.Ticks);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteDateTime(DateTime value) => Writer.WriteDateTime(value);
 
     /// <summary>
     /// Writes a TimeSpan.
     /// </summary>
     /// <param name="value">The TimeSpan to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
-    public void WriteTimeSpan(TimeSpan value) => WriteLong(value.Ticks);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteTimeSpan(TimeSpan value) => Writer.WriteTimeSpan(value);
 
     /// <summary>
     /// Writes a Guid.
     /// </summary>
     /// <param name="value">The Guid to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
-    public void WriteGuid(Guid value) => _ = value.TryWriteBytes(WriteAlloc(16));
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteGuid(Guid value) => Writer.WriteGuid(value);
 
     /// <summary>
     /// Writes an enum value.
     /// </summary>
-    /// <typeparam name="T">The type of the enum.</typeparam>
+    /// <typeparam name="T">The enum type.</typeparam>
     /// <param name="value">The enum value to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteEnum<T>(T value) where T : struct, Enum => PacketWriterDels.Enum<T>.Writer(this, value);
 
     /// <summary>
-    /// Writes an enum value by its string representation.
+    /// Writes an enum value as its name.
     /// </summary>
-    /// <typeparam name="T">The type of the enum.</typeparam>
+    /// <typeparam name="T">The enum type.</typeparam>
     /// <param name="value">The enum value to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteEnumAsString<T>(T value) where T : struct, Enum => WriteString(value.ToString());
 
     /// <summary>
-    /// Writes an object that implements <see cref="INetObject"/>.
+    /// Writes a network object.
     /// </summary>
     /// <typeparam name="T">The type of the network object.</typeparam>
-    /// <param name="value">The network object to serialise.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
+    /// <param name="value">The network object to write.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteNetObject<T>(T value) where T : INetObject => value.Serialise(this);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void WritePacket<T>(T value) where T : IPacket
-    {
-        WriteByte((byte)value.Type);
-        value.Serialise(this);
-    }
 
     /// <summary>
     /// Writes a packet that implements <see cref="ICustomPacket"/>.
     /// </summary>
     /// <typeparam name="T">The type of the custom packet.</typeparam>
     /// <param name="value">The custom packet to serialise.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteCustomPacket<T>(T value) where T : ICustomPacket
     {
-        WriteByte(value.PacketHeader);
+        Writer.WriteByte(value.PacketHeader);
         value.Serialise(this);
     }
 
@@ -312,87 +263,76 @@ public sealed class PacketWriter : PacketBuffer
     /// Writes a packed int.
     /// </summary>
     /// <param name="value">The int to pack and write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WritePackedInt(int value) => WritePackedUInt((uint)((value << 1) ^ (value >> 31)));
+    public void WritePackedInt(int value) => Writer.WritePackedInt(value);
 
     /// <summary>
     /// Writes a packed uint.
     /// </summary>
     /// <param name="value">The uint to pack and write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WritePackedUInt(uint value) => WriteVarInt(value, 5);
+    public void WritePackedUInt(uint value) => Writer.WritePackedUInt(value);
 
     /// <summary>
     /// Writes a packed long.
     /// </summary>
     /// <param name="value">The long to pack and write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WritePackedLong(long value) => WritePackedULong((ulong)((value << 1) ^ (value >> 63)));
+    public void WritePackedLong(long value) => Writer.WritePackedLong(value);
 
     /// <summary>
     /// Writes a packed ulong.
     /// </summary>
     /// <param name="value">The ulong to pack and write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WritePackedULong(ulong value) => WriteVarInt(value, 10);
-
-    // ReSharper disable InvalidXmlDocComment
-#pragma warning disable CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
+    public void WritePackedULong(ulong value) => Writer.WritePackedULong(value);
 
     /// <summary>
-    /// Writes a string prefixed by its length. Null or empty strings write a length of 0.
+    /// Writes a string with its length in front.
     /// </summary>
     /// <param name="value">The string to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
-    /// <inheritdoc cref="WriteCount"/>
-    public void WriteString(string? value, CountType countType = CountType.UShort)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            WriteCount(0, countType);
-            return;
-        }
-
-        var charSpan = value.AsSpan();
-        var actualByteCount = Encoding.UTF8.GetByteCount(charSpan);
-
-        var headerSize = countType == CountType.VarUInt
-            ? GetVarUIntSize((uint)actualByteCount)
-            : GetFixedCountHeaderSize(countType);
-
-        EnsureCapacity(headerSize + actualByteCount);
-
-        WriteCountWithoutEnsuring(actualByteCount, countType);
-
-        Encoding.UTF8.GetBytes(charSpan, buffer.AsSpan(position));
-        Advance(actualByteCount);
-    }
+    /// <param name="countType">How the length is written.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteString(string? value, CountType countType = CountType.VarUInt) => Writer.WriteString(value, (LCount)countType);
 
     /// <summary>
     /// Writes a string without prefixing its length.
     /// </summary>
     /// <param name="value">The string to write.</param>
     /// <exception cref="ArgumentException">Thrown if the provided string is null or empty.</exception>
-    /// <inheritdoc cref="EnsureCapacity"/>
-    public void WriteStringWithoutSize(string? value)
-    {
-        if (string.IsNullOrEmpty(value))
-            throw new ArgumentException("Value cannot be null or empty");
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteStringWithoutSize(string? value) => Writer.WriteStringWithoutSize(value);
 
-        var maxByteCount = Encoding.UTF8.GetMaxByteCount(value.Length);
-        EnsureCapacity(maxByteCount);
-        Advance(Encoding.UTF8.GetBytes(value.AsSpan(), buffer.AsSpan(position)));
+    private void WriteCount(int count, CountType countType)
+    {
+        if (count < 0)
+            throw new ArgumentOutOfRangeException(nameof(count), "Count cannot be negative.");
+
+        switch (countType)
+        {
+            case CountType.Byte:
+                if (count > byte.MaxValue)
+                    throw new ArgumentOutOfRangeException(nameof(count), $"Count {count} exceeds Byte max {byte.MaxValue}.");
+
+                Writer.WriteByte((byte)count);
+                return;
+
+            case CountType.UShort:
+                if (count > ushort.MaxValue)
+                    throw new ArgumentOutOfRangeException(nameof(count), $"Count {count} exceeds UShort max {ushort.MaxValue}.");
+
+                Writer.WriteUShort((ushort)count);
+                return;
+
+            case CountType.VarUInt:
+                Writer.WritePackedUInt((uint)count);
+                return;
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(countType), countType, "Unsupported count type.");
+        }
     }
 
-    /// <summary>
-    /// Writes a collection with a configurable count header.
-    /// </summary>
-    /// <inheritdoc cref="WriteCount"/>
-    /// <inheritdoc cref="WriteCollectionWithoutSize"/>
     private void WriteCollection<T>(int count, IEnumerable<T> items, WriteDel<T> writer, CountType countType)
     {
         WriteCount(count, countType);
@@ -401,14 +341,6 @@ public sealed class PacketWriter : PacketBuffer
             writer(this, item);
     }
 
-    /// <summary>
-    /// Writes a collection without serialising its count first.
-    /// </summary>
-    /// <param name="items">The sequence of items to serialise.</param>
-    /// <param name="writer">The delegate used to write each element.</param>
-    /// <typeparam name="T">The element type.</typeparam>
-    /// <inheritdoc cref="EnsureCapacity"/>
-    /// <exception cref="InvalidDataException">Thrown if the collection is null or empty.</exception>
     private void WriteCollectionWithoutSize<T>(IEnumerable<T>? items, WriteDel<T> writer)
     {
         // ReSharper disable once PossibleMultipleEnumeration
@@ -421,65 +353,70 @@ public sealed class PacketWriter : PacketBuffer
     }
 
     /// <summary>
-    /// Writes an array prefixed by its length. Null or empty arrays write a length of 0.
+    /// Writes an array with its count in front.
     /// </summary>
+    /// <typeparam name="T">The item type.</typeparam>
     /// <param name="array">The array to write.</param>
-    /// <inheritdoc cref="WriteCollection"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteArray<T>(T[]? array, WriteDel<T> writer, CountType countType = CountType.UShort)
+    /// <param name="writer">Writes one item.</param>
+    /// <param name="countType">How the count is written.</param>
+    public void WriteArray<T>(T[]? array, WriteDel<T> writer, CountType countType = CountType.VarUInt)
         => WriteCollection(array?.Length ?? 0, array ?? Enumerable.Empty<T>(), writer, countType);
 
     /// <summary>
-    /// Writes an array without prefixing its length.
+    /// Writes an array without its count.
     /// </summary>
+    /// <typeparam name="T">The item type.</typeparam>
     /// <param name="array">The array to write.</param>
-    /// <inheritdoc cref="WriteCollectionWithoutSize"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    /// <param name="writer">Writes one item.</param>
     public void WriteArrayWithoutSize<T>(T[]? array, WriteDel<T> writer)
         => WriteCollectionWithoutSize(array, writer);
 
     /// <summary>
-    /// Writes a list prefixed by its length. Null or empty lists write a length of 0.
+    /// Writes a list with its count in front.
     /// </summary>
+    /// <typeparam name="T">The item type.</typeparam>
     /// <param name="list">The list to write.</param>
-    /// <inheritdoc cref="WriteCollection"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteList<T>(List<T>? list, WriteDel<T> writer, CountType countType = CountType.UShort)
+    /// <param name="writer">Writes one item.</param>
+    /// <param name="countType">How the count is written.</param>
+    public void WriteList<T>(List<T>? list, WriteDel<T> writer, CountType countType = CountType.VarUInt)
         => WriteCollection(list?.Count ?? 0, list ?? Enumerable.Empty<T>(), writer, countType);
 
     /// <summary>
-    /// Writes a list without prefixing its length.
+    /// Writes a list without its count.
     /// </summary>
+    /// <typeparam name="T">The item type.</typeparam>
     /// <param name="list">The list to write.</param>
-    /// <inheritdoc cref="WriteCollectionWithoutSize"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    /// <param name="writer">Writes one item.</param>
     public void WriteListWithoutSize<T>(List<T>? list, WriteDel<T> writer)
         => WriteCollectionWithoutSize(list, writer);
 
     /// <summary>
-    /// Writes a hash set prefixed by its length. Null or empty sets write a length of 0.
+    /// Writes a hash set with its count in front.
     /// </summary>
-    /// <param name="set">The hash set to write.</param>
-    /// <inheritdoc cref="WriteCollection"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteHashSet<T>(HashSet<T>? set, WriteDel<T> writer, CountType countType = CountType.UShort)
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="set">The set to write.</param>
+    /// <param name="writer">Writes one item.</param>
+    /// <param name="countType">How the count is written.</param>
+    public void WriteHashSet<T>(HashSet<T>? set, WriteDel<T> writer, CountType countType = CountType.VarUInt)
         => WriteCollection(set?.Count ?? 0, set ?? Enumerable.Empty<T>(), writer, countType);
 
     /// <summary>
-    /// Writes a hash set without prefixing its length.
+    /// Writes a hash set without its count.
     /// </summary>
-    /// <param name="set">The hash set to write.</param>
-    /// <inheritdoc cref="WriteCollectionWithoutSize"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="set">The set to write.</param>
+    /// <param name="writer">Writes one item.</param>
     public void WriteHashSetWithoutSize<T>(HashSet<T>? set, WriteDel<T> writer)
         => WriteCollectionWithoutSize(set, writer);
 
     /// <summary>
-    /// Writes an il2cpp hash set prefixed by its length. Null or empty sets write a length of 0.
+    /// Writes one of the game's hash sets with its count in front.
     /// </summary>
-    /// <param name="set">The il2cpp hash set to write.</param>
-    /// <inheritdoc cref="WriteCollection"/>
-    public void WriteCppHashSet<T>(CppCollections.HashSet<T>? set, WriteDel<T> writer, CountType countType = CountType.UShort)
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="set">The set to write.</param>
+    /// <param name="writer">Writes one item.</param>
+    /// <param name="countType">How the count is written.</param>
+    public void WriteCppHashSet<T>(CppCollections.HashSet<T>? set, WriteDel<T> writer, CountType countType = CountType.VarUInt)
     {
         if (set == null)
         {
@@ -494,10 +431,11 @@ public sealed class PacketWriter : PacketBuffer
     }
 
     /// <summary>
-    /// Writes an il2cpp hash set without prefixing its length.
+    /// Writes one of the game's hash sets without its count.
     /// </summary>
-    /// <param name="set">The il2cpp hash set to write.</param>
-    /// <inheritdoc cref="WriteCollectionWithoutSize"/>
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="set">The set to write.</param>
+    /// <param name="writer">Writes one item.</param>
     public void WriteCppHashSetWithoutSize<T>(CppCollections.HashSet<T>? set, WriteDel<T> writer)
     {
         if (set == null || set.Count == 0)
@@ -508,17 +446,15 @@ public sealed class PacketWriter : PacketBuffer
     }
 
     /// <summary>
-    /// Writes a dictionary prefixed by its length. Null or empty dictionaries write a length of 0.
+    /// Writes a dictionary with its count in front.
     /// </summary>
-    /// <typeparam name="TKey">The type of the keys.</typeparam>
-    /// <typeparam name="TValue">The type of the values.</typeparam>
+    /// <typeparam name="TKey">The key type.</typeparam>
+    /// <typeparam name="TValue">The value type.</typeparam>
     /// <param name="dict">The dictionary to write.</param>
-    /// <param name="keyWriter">The delegate used to write keys.</param>
-    /// <param name="valueWriter">The delegate used to write values.</param>
-    /// <param name="countType">The header type used to store dictionary length.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
-    /// <inheritdoc cref="WriteCount"/>
-    public void WriteDictionary<TKey, TValue>(Dictionary<TKey, TValue>? dict, WriteDel<TKey> keyWriter, WriteDel<TValue> valueWriter, CountType countType = CountType.UShort) where TKey : notnull
+    /// <param name="keyWriter">Writes one key.</param>
+    /// <param name="valueWriter">Writes one value.</param>
+    /// <param name="countType">How the count is written.</param>
+    public void WriteDictionary<TKey, TValue>(Dictionary<TKey, TValue>? dict, WriteDel<TKey> keyWriter, WriteDel<TValue> valueWriter, CountType countType = CountType.VarUInt) where TKey : notnull
     {
         if (dict == null)
         {
@@ -536,15 +472,13 @@ public sealed class PacketWriter : PacketBuffer
     }
 
     /// <summary>
-    /// Writes a dictionary without prefixing its length.
+    /// Writes a dictionary without its count.
     /// </summary>
-    /// <typeparam name="TKey">The type of the keys.</typeparam>
-    /// <typeparam name="TValue">The type of the values.</typeparam>
+    /// <typeparam name="TKey">The key type.</typeparam>
+    /// <typeparam name="TValue">The value type.</typeparam>
     /// <param name="dict">The dictionary to write.</param>
-    /// <param name="keyWriter">The delegate used to write keys.</param>
-    /// <param name="valueWriter">The delegate used to write values.</param>
-    /// <exception cref="InvalidDataException">Thrown if the provided dictionary is null or empty.</exception>
-    /// <inheritdoc cref="EnsureCapacity"/>
+    /// <param name="keyWriter">Writes one key.</param>
+    /// <param name="valueWriter">Writes one value.</param>
     public void WriteDictionaryWithoutSize<TKey, TValue>(Dictionary<TKey, TValue>? dict, WriteDel<TKey> keyWriter, WriteDel<TValue> valueWriter) where TKey : notnull
     {
         if (dict == null || dict.Count == 0)
@@ -557,69 +491,29 @@ public sealed class PacketWriter : PacketBuffer
         }
     }
 
-    // ReSharper enable InvalidXmlDocComment
-#pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
-
     /// <summary>
     /// Writes a packed boolean value.
     /// </summary>
     /// <param name="value">The boolean to pack and write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
-    public void WritePackedBool(bool value)
-    {
-        if (value)
-            currentPackedByte |= (byte)(1 << currentBitIndex);
-
-        currentBitIndex++;
-
-        if (currentBitIndex == 8)
-            EnsureCapacity(0);
-    }
-
-    /// <inheritdoc/>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override void EndPackingBools() => EnsureCapacity(0);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void FlushPackedByte()
-    {
-        var packed = currentPackedByte;
-        currentPackedByte = 0;
-        currentBitIndex = 0;
-
-        if (position + 1 > buffer!.Length)
-            ResizeBuffer(1);
-
-        buffer[position] = packed;
-        Advance(1);
-    }
+    public void WritePackedBool(bool value) => Writer.WritePackedBool(value);
 
     /// <summary>
-    /// Writes a span of bytes.
+    /// Writes raw bytes.
     /// </summary>
-    /// <param name="data">The byte span to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
+    /// <param name="data">The bytes to write.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteSpan(Span<byte> data)
-    {
-        if (data.IsEmpty)
-            return;
-
-        EnsureCapacity(data.Length);
-        data.CopyTo(buffer.AsSpan(position));
-        Advance(data.Length);
-    }
+    public void WriteSpan(Span<byte> data) => Writer.WriteSpan(data);
 
     /// <summary>
-    /// Writes a nullable value.
+    /// Writes a value that may be null, as a flag and then the value.
     /// </summary>
-    /// <typeparam name="T">The value's type.</typeparam>
-    /// <param name="value">The nullable value to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
+    /// <typeparam name="T">The value type.</typeparam>
+    /// <param name="value">The value to write.</param>
     public void WriteNullable<T>(T? value)
     {
         var hasValue = value != null!;
+
         WritePackedBool(hasValue);
 
         if (hasValue)
@@ -631,260 +525,88 @@ public sealed class PacketWriter : PacketBuffer
     /// </summary>
     /// <typeparam name="T">The tuple type.</typeparam>
     /// <param name="value">The tuple to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteTuple<T>(T value) where T : struct, ITuple => PacketWriterDels.Tuple<T>.Writer(this, value);
 
     /// <summary>
-    /// Writes a generic value.
+    /// Writes any value with a known writer.
     /// </summary>
-    /// <typeparam name="T">The object type.</typeparam>
+    /// <typeparam name="T">The value type.</typeparam>
     /// <param name="value">The value to write.</param>
-    /// <inheritdoc cref="EnsureCapacity"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteObject<T>(T value) => PacketWriterDels.Object<T>.Writer(this, value);
-
-    /// <inheritdoc/>
-    public override void MoveForward(int count)
-    {
-        if (count < 0)
-            throw new ArgumentOutOfRangeException(nameof(count), "Count cannot be negative.");
-
-        EnsureCapacity(count);
-        buffer.AsSpan(position, count).Clear();
-        Advance(count);
-    }
-
-    /// <inheritdoc/>
-    public override void MoveBack(int count)
-    {
-        if (count < 0)
-            throw new ArgumentOutOfRangeException(nameof(count), "Count cannot be negative.");
-
-        EnsureCapacity(0);
-
-        if (position < count)
-            throw new InvalidOperationException("New position cannot be negative.");
-
-        position -= count;
-    }
 
     /// <summary>
     /// Writes a packed enum value.
     /// </summary>
-    /// <typeparam name="T">The type of the enum.</typeparam>
-    /// <param name="value">The enum value to pack and write.</param>
-    /// <exception cref="ArgumentException">Thrown if the enum size is not supported.</exception>
-    /// <inheritdoc cref="EnsureCapacity"/>
+    /// <typeparam name="T">The enum type.</typeparam>
+    /// <param name="value">The enum value to write.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WritePackedEnum<T>(T value) where T : struct, Enum => PacketWriterDels.PackedEnum<T>.Writer(this, value);
 
+    /// <summary>
+    /// Gets everything written so far.
+    /// </summary>
+    /// <returns>The written bytes.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Span<byte> WriteAlloc(int count)
-    {
-        EnsureCapacity(count);
-        var span = buffer.AsSpan(position, count);
-        Advance(count);
-        return span;
-    }
+    public ReadOnlySpan<byte> ToSpan() => Writer.ToSpan();
 
     /// <summary>
-    /// Returns a ReadOnlySpan representing the valid written data in the buffer.
+    /// Takes the buffer away from this writer.
     /// </summary>
-    /// <returns>A span containing the serialized data.</returns>
-    /// <inheritdoc cref="EnsureCapacity"/>
+    /// <param name="length">How many bytes of it were written.</param>
+    /// <returns>The buffer, which is now the caller's.</returns>
+    public byte[] DetachBuffer(out int length) => Writer.DetachBuffer(out length);
+
+    /// <summary>
+    /// Drops everything after the cursor.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlySpan<byte> ToSpan()
-    {
-        EnsureCapacity(0);
-        return buffer.AsSpan(0, size);
-    }
+    public void Truncate() => Writer.Truncate();
 
     /// <inheritdoc/>
     protected override void OnRecycle()
     {
-        if (buffer != null)
-            ArrayPool<byte>.Shared.Return(buffer);
-    }
+        if (owned && inner != null)
+            LWriter.Return(inner);
 
-    private void Reset(int initialCapacity = 256)
-    {
-        buffer = ArrayPool<byte>.Shared.Rent(initialCapacity);
-        Clear();
-    }
-
-    /// <summary>
-    /// Detaches the current underlying buffer from the writer so it will not be returned to the ArrayPool on recycle.
-    /// </summary>
-    /// <param name="length">Outputs the total bytes written to the detached buffer.</param>
-    /// <returns>The byte array containing the serialized data.</returns>
-    /// <remarks>Once this method completes, it is YOUR responsibility to return the buffer to the pool!</remarks>
-    /// <inheritdoc cref="EnsureCapacity"/>
-    public byte[] DetachBuffer(out int length)
-    {
-        EnsureCapacity(0);
-        length = position;
-
-        var detachedBuffer = buffer;
-
-        buffer = null;
-        Clear();
-
-        return detachedBuffer!;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Advance(int count)
-    {
-        position += count;
-
-        if (position > size)
-            size = position;
-    }
-
-    /// <summary>
-    /// Truncates the high-water size of the writer back down to the pointer position.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Truncate()
-    {
-        if (position < size)
-            size = position;
-    }
-
-    /// <inheritdoc/>
-    public override void Clear()
-    {
-        base.Clear();
-        size = 0;
-    }
-
-    private void WriteVarInt(ulong value, int maxSize)
-    {
-        EnsureCapacity(maxSize);
-        WriteVarIntWithoutEnsuring(value);
-    }
-
-    private void WriteVarIntWithoutEnsuring(ulong value)
-    {
-        while (value >= 0x80)
-        {
-            buffer![position++] = (byte)(value | 0x80);
-            value >>= 7;
-        }
-
-        buffer![position++] = (byte)value;
-
-        if (position > size)
-            size = position;
-    }
-
-    /// <summary>
-    /// Writes a configurable count value.
-    /// </summary>
-    /// <param name="count">The count.</param>
-    /// <param name="countType">The method at which the count will be written.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if the count is out of bounds of the configuration or if an unsupported configuration is passed.</exception>
-    private void WriteCount(int count, CountType countType)
-    {
-        if (count < 0)
-            throw new ArgumentOutOfRangeException(nameof(count), "Count cannot be negative.");
-
-        switch (countType)
-        {
-            case CountType.Byte:
-            {
-                if (count > byte.MaxValue)
-                    throw new ArgumentOutOfRangeException(nameof(count), $"Count {count} exceeds Byte max {byte.MaxValue}.");
-
-                WriteByte((byte)count);
-                return;
-            }
-            case CountType.UShort:
-            {
-                if (count > ushort.MaxValue)
-                    throw new ArgumentOutOfRangeException(nameof(count), $"Count {count} exceeds UShort max {ushort.MaxValue}.");
-
-                WriteUShort((ushort)count);
-                return;
-            }
-            case CountType.VarUInt:
-            {
-                WritePackedUInt((uint)count);
-                return;
-            }
-            default:
-                throw new ArgumentOutOfRangeException(nameof(countType), countType, "Unsupported count type.");
-        }
-    }
-
-    /// <inheritdoc cref="WriteCount"/>
-    private void WriteCountWithoutEnsuring(int count, CountType countType)
-    {
-        switch (countType)
-        {
-            case CountType.Byte:
-            {
-                if (count > byte.MaxValue)
-                    throw new ArgumentOutOfRangeException(nameof(count), $"Count {count} exceeds Byte max {byte.MaxValue}.");
-
-                buffer![position++] = (byte)count;
-                return;
-            }
-            case CountType.UShort:
-            {
-                if (count > ushort.MaxValue)
-                    throw new ArgumentOutOfRangeException(nameof(count), $"Count {count} exceeds UShort max {ushort.MaxValue}.");
-
-                buffer![position++] = (byte)count;
-                buffer![position++] = (byte)(count >> 8);
-                return;
-            }
-            case CountType.VarUInt:
-            {
-                WriteVarIntWithoutEnsuring((uint)count);
-                return;
-            }
-            default:
-                throw new ArgumentOutOfRangeException(nameof(countType), countType, "Unsupported count type.");
-        }
+        inner = null;
+        owned = false;
     }
 
     /// <inheritdoc/>
     public override void Dispose() => Return(this);
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int GetFixedCountHeaderSize(CountType countType) => countType switch
-    {
-        CountType.Byte => 1,
-        CountType.UShort => 2,
-        _ => throw new ArgumentOutOfRangeException(nameof(countType), countType, "CountType is not a fixed size.")
-    };
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int GetVarUIntSize(uint value) => value switch
-    {
-        < 0x80 => 1,
-        < 0x4000 => 2,
-        < 0x200000 => 3,
-        < 0x10000000 => 4,
-        _ => 5
-    };
-
     /// <summary>
-    /// Borrows a <see cref="PacketWriter"/> instance from the recycle pool.
+    /// Borrows a <see cref="PacketWriter"/> with a buffer of its own.
     /// </summary>
     /// <param name="initialCapacity">The starting capacity of the buffer.</param>
-    /// <returns>A ready-to-use <see cref="PacketWriter"/>.</returns>
+    /// <returns>A writer ready to use.</returns>
     public static PacketWriter Borrow(int initialCapacity = 256)
     {
         var writer = RecyclePool<PacketWriter>.Borrow();
-        writer.Reset(initialCapacity);
+
+        writer.inner = LWriter.Borrow(initialCapacity);
+        writer.owned = true;
+
         return writer;
     }
 
     /// <summary>
-    /// Returns a <see cref="PacketWriter"/> instance to the recycle pool, returning its buffer to the shared array pool.
+    /// Borrows a <see cref="PacketWriter"/> that writes into a Lattice writer it doesn't own.
+    /// </summary>
+    internal static PacketWriter Over(LWriter writer)
+    {
+        var view = RecyclePool<PacketWriter>.Borrow();
+
+        view.inner = writer;
+        view.owned = false;
+
+        return view;
+    }
+
+    /// <summary>
+    /// Returns a <see cref="PacketWriter"/> to the recycle pool.
     /// </summary>
     /// <param name="writer">The writer to return.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1228,8 +950,6 @@ public static class PacketWriterDels
             method = Method(nameof(PacketWriter.WriteEnum)).MakeGenericMethod(type);
         else if (typeof(ITuple).IsAssignableFrom(type) && type.IsValueType)
             method = Method(nameof(PacketWriter.WriteTuple)).MakeGenericMethod(type);
-        else if (typeof(IPacket).IsAssignableFrom(type))
-            method = Method(nameof(PacketWriter.WritePacket)).MakeGenericMethod(type);
         else if (typeof(ICustomPacket).IsAssignableFrom(type))
             method = Method(nameof(PacketWriter.WriteCustomPacket)).MakeGenericMethod(type);
         else if (typeof(INetObject).IsAssignableFrom(type))

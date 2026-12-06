@@ -4,6 +4,7 @@ namespace SR2MP.Packets.Internal;
 
 internal sealed class ModSyncPacket : IPacket
 {
+    [ClaimsSender]
     public string PlayerId;
     public Dictionary<uint, ModData> Mods;
 

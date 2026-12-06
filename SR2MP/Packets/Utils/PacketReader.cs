@@ -1,237 +1,180 @@
-using System.Buffers;
-using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using System.Text;
 using JetBrains.Annotations;
 using SR2MP.Shared.Utils;
 using Unity.Mathematics;
+using LCount = Lattice.Packets.CountType;
+using LReader = Lattice.Packets.PacketReader;
 
 namespace SR2MP.Packets.Utils;
 
 /// <summary>
-/// A reusable reader for extracting data from a network buffer.
+/// Reads a packet from a Lattice reader.
 /// </summary>
 [PublicApi]
 public sealed class PacketReader : PacketBuffer
 {
-    /// <summary>
-    /// Gets the number of unread bytes remaining in the buffer.
-    /// </summary>
-    public int BytesRemaining => dataSize - position;
+    private LReader? inner;
+    private bool owned;
+
+    private LReader Reader => inner ?? throw new InvalidOperationException("PacketReader is already recycled!");
+
+    private protected override Lattice.Packets.PacketBuffer Inner => Reader;
 
     /// <summary>
-    /// Gets the total size of the readable data represented by this buffer.
+    /// Gets the number of bytes left to read.
     /// </summary>
-    // ReSharper disable once ConvertToAutoPropertyWithPrivateSetter
-    public override int DataSize => dataSize;
-
-    private bool isRented;
-    private int dataSize;
+    public int BytesRemaining => Reader.BytesRemaining;
 
     /// <summary>
     /// Initialises a new instance of the <see cref="PacketReader"/> class.
     /// </summary>
     [Obsolete("Use PacketReader.Borrow instead!", true)]
-    public PacketReader() : base(8) { }
+    public PacketReader() { }
 
-    /// <summary>
-    /// Ensures that the reader can actually read data.
-    /// </summary>
-    /// <param name="bytesToRead">The number of bytes to read.</param>
-    /// <exception cref="InvalidOperationException">Thrown if the buffer is recycled or null.</exception>
-    /// <exception cref="EndOfStreamException">Thrown if there are not enough bytes left.</exception>
     private void EnsureReadable(int bytesToRead)
     {
-        if (IsRecycled)
-            throw new InvalidOperationException("PacketReader is already recycled!");
-
-        if (position + bytesToRead > dataSize)
-            throw new EndOfStreamException($"Attempted to read {bytesToRead} bytes, but only {BytesRemaining} remain.");
-
-        if (buffer == null)
-            throw new InvalidOperationException("The buffer is somehow not set!");
-
-        EndPackingBools();
+        if (bytesToRead > Reader.BytesRemaining)
+            throw new EndOfStreamException($"Attempted to read {bytesToRead} bytes, but only {Reader.BytesRemaining} remain.");
     }
 
     /// <summary>
     /// Reads a byte.
     /// </summary>
     /// <returns>The read byte.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public byte ReadByte()
-    {
-        EnsureReadable(1);
-        return buffer![position++];
-    }
+    public byte ReadByte() => Reader.ReadByte();
 
     /// <summary>
-    /// Reads a boolean.
+    /// Reads a bool.
     /// </summary>
-    /// <returns><c>true</c> if the byte is non-zero, otherwise <c>false</c>.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
+    /// <returns>The read bool.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool ReadBool() => ReadByte() != 0;
+    public bool ReadBool() => Reader.ReadBool();
 
     /// <summary>
     /// Reads an sbyte.
     /// </summary>
     /// <returns>The read sbyte.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public sbyte ReadSByte() => (sbyte)ReadByte();
+    public sbyte ReadSByte() => Reader.ReadSByte();
 
     /// <summary>
     /// Reads a short.
     /// </summary>
     /// <returns>The read short.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public short ReadShort() => BinaryPrimitives.ReadInt16LittleEndian(ReadRequest(2));
+    public short ReadShort() => Reader.ReadShort();
 
     /// <summary>
     /// Reads a ushort.
     /// </summary>
     /// <returns>The read ushort.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort ReadUShort() => BinaryPrimitives.ReadUInt16LittleEndian(ReadRequest(2));
+    public ushort ReadUShort() => Reader.ReadUShort();
 
     /// <summary>
     /// Reads an int.
     /// </summary>
     /// <returns>The read int.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int ReadInt() => BinaryPrimitives.ReadInt32LittleEndian(ReadRequest(4));
+    public int ReadInt() => Reader.ReadInt();
 
     /// <summary>
     /// Reads a uint.
     /// </summary>
     /// <returns>The read uint.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public uint ReadUInt() => BinaryPrimitives.ReadUInt32LittleEndian(ReadRequest(4));
+    public uint ReadUInt() => Reader.ReadUInt();
 
     /// <summary>
     /// Reads a long.
     /// </summary>
     /// <returns>The read long.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public long ReadLong() => BinaryPrimitives.ReadInt64LittleEndian(ReadRequest(8));
+    public long ReadLong() => Reader.ReadLong();
 
     /// <summary>
     /// Reads a ulong.
     /// </summary>
     /// <returns>The read ulong.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ulong ReadULong() => BinaryPrimitives.ReadUInt64LittleEndian(ReadRequest(8));
+    public ulong ReadULong() => Reader.ReadULong();
 
     /// <summary>
     /// Reads a double.
     /// </summary>
     /// <returns>The read double.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public double ReadDouble() => BinaryPrimitives.ReadDoubleLittleEndian(ReadRequest(8));
+    public double ReadDouble() => Reader.ReadDouble();
 
     /// <summary>
     /// Reads a float.
     /// </summary>
     /// <returns>The read float.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float ReadFloat() => BinaryPrimitives.ReadSingleLittleEndian(ReadRequest(4));
+    public float ReadFloat() => Reader.ReadFloat();
 
     /// <summary>
-    /// Reads a Half.
+    /// Reads a half.
     /// </summary>
-    /// <returns>The read Half.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
+    /// <returns>The read half.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Half ReadHalf() => BinaryPrimitives.ReadHalfLittleEndian(ReadRequest(2));
+    public Half ReadHalf() => BitConverter.Int16BitsToHalf(Reader.ReadShort());
 
     /// <summary>
     /// Reads a decimal.
     /// </summary>
     /// <returns>The read decimal.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public decimal ReadDecimal() => MemoryMarshal.Read<decimal>(ReadRequest(16));
+    public decimal ReadDecimal() => Reader.ReadDecimal();
 
     /// <summary>
     /// Reads a packed int.
     /// </summary>
     /// <returns>The unpacked int.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
-    /// <inheritdoc cref="ReadVarInt"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int ReadPackedInt()
-    {
-        var val = ReadPackedUInt();
-        return (int)(val >> 1) ^ -(int)(val & 1);
-    }
+    public int ReadPackedInt() => Reader.ReadPackedInt();
 
     /// <summary>
     /// Reads a packed uint.
     /// </summary>
     /// <returns>The unpacked uint.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
-    /// <exception cref="InvalidDataException">Thrown if the varint exceeds the maximum shift size.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public uint ReadPackedUInt() => (uint)ReadVarInt(35);
+    public uint ReadPackedUInt() => Reader.ReadPackedUInt();
 
     /// <summary>
     /// Reads a packed long.
     /// </summary>
     /// <returns>The unpacked long.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
-    /// <exception cref="InvalidDataException">Thrown if the varint exceeds the maximum shift size.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public long ReadPackedLong()
-    {
-        var val = ReadPackedULong();
-        return (long)(val >> 1) ^ -(long)(val & 1);
-    }
+    public long ReadPackedLong() => Reader.ReadPackedLong();
 
     /// <summary>
     /// Reads a packed ulong.
     /// </summary>
     /// <returns>The unpacked ulong.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
-    /// <exception cref="InvalidDataException">Thrown if the varint exceeds the maximum shift size.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ulong ReadPackedULong() => ReadVarInt(70);
+    public ulong ReadPackedULong() => Reader.ReadPackedULong();
 
     /// <summary>
-    /// Reads floats to a span.
+    /// Reads floats into a span.
     /// </summary>
-    /// <param name="destination">The destination span to allot the floats to.</param>
-    public void ReadFloats(Span<float> destination)
-    {
-        var span = ReadRequest(destination.Length * 4);
-
-        for (var i = 0; i < destination.Length; i++)
-            destination[i] = BinaryPrimitives.ReadSingleLittleEndian(span[(i * 4)..]);
-    }
+    /// <param name="destination">Where the floats go; its length is how many are read.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void ReadFloats(Span<float> destination) => Reader.ReadFloats(destination);
 
     /// <summary>
     /// Reads a Vector2.
     /// </summary>
     /// <returns>The read Vector2.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     public Vector2 ReadVector2()
     {
         Span<float> v = stackalloc float[2];
-        ReadFloats(v);
+        Reader.ReadFloats(v);
         return new(v[0], v[1]);
     }
 
@@ -239,11 +182,10 @@ public sealed class PacketReader : PacketBuffer
     /// Reads a Vector3.
     /// </summary>
     /// <returns>The read Vector3.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     public Vector3 ReadVector3()
     {
         Span<float> v = stackalloc float[3];
-        ReadFloats(v);
+        Reader.ReadFloats(v);
         return new(v[0], v[1], v[2]);
     }
 
@@ -251,54 +193,66 @@ public sealed class PacketReader : PacketBuffer
     /// Reads a Quaternion.
     /// </summary>
     /// <returns>The read Quaternion.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     public Quaternion ReadQuaternion()
     {
         Span<float> v = stackalloc float[4];
-        ReadFloats(v);
+        Reader.ReadFloats(v);
         return new(v[0], v[1], v[2], v[3]);
     }
+
+    /// <summary>
+    /// Reads a Quaternion packed into four bytes.
+    /// </summary>
+    /// <returns>The read Quaternion.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Quaternion ReadPackedQuaternion() => QuaternionCodec.Unpack(Reader.ReadUInt());
 
     /// <summary>
     /// Reads a float4.
     /// </summary>
     /// <returns>The read float4.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     public float4 ReadFloat4()
     {
         Span<float> v = stackalloc float[4];
-        ReadFloats(v);
+        Reader.ReadFloats(v);
         return new(v[0], v[1], v[2], v[3]);
+    }
+
+    /// <summary>
+    /// Reads a float4 written as four halves.
+    /// </summary>
+    /// <returns>The read float4.</returns>
+    public float4 ReadHalfFloat4()
+    {
+        return new((float)ReadHalf(), (float)ReadHalf(), (float)ReadHalf(), (float)ReadHalf());
     }
 
     /// <summary>
     /// Reads a char.
     /// </summary>
     /// <returns>The read char.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public char ReadChar() => (char)BinaryPrimitives.ReadUInt16LittleEndian(ReadRequest(2));
+    public char ReadChar() => Reader.ReadChar();
 
     /// <summary>
     /// Reads a Color32.
     /// </summary>
     /// <returns>The read Color32.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     public Color32 ReadColor32()
     {
-        var span = ReadRequest(4);
-        return new(span[0], span[1], span[2], span[3]);
+        var reader = Reader;
+
+        return new(reader.ReadByte(), reader.ReadByte(), reader.ReadByte(), reader.ReadByte());
     }
 
     /// <summary>
     /// Reads a Color.
     /// </summary>
     /// <returns>The read Color.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     public Color ReadColor()
     {
         Span<float> v = stackalloc float[4];
-        ReadFloats(v);
+        Reader.ReadFloats(v);
         return new(v[0], v[1], v[2], v[3]);
     }
 
@@ -306,122 +260,88 @@ public sealed class PacketReader : PacketBuffer
     /// Reads a DateTime.
     /// </summary>
     /// <returns>The read DateTime.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
-    public DateTime ReadDateTime() => new(ReadLong());
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public DateTime ReadDateTime() => Reader.ReadDateTime();
 
     /// <summary>
     /// Reads a TimeSpan.
     /// </summary>
     /// <returns>The read TimeSpan.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
-    public TimeSpan ReadTimeSpan() => new(ReadLong());
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public TimeSpan ReadTimeSpan() => Reader.ReadTimeSpan();
 
     /// <summary>
     /// Reads a Guid.
     /// </summary>
     /// <returns>The read Guid.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
-    public Guid ReadGuid() => new(ReadRequest(16));
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Guid ReadGuid() => Reader.ReadGuid();
 
     /// <summary>
     /// Reads an enum value.
     /// </summary>
-    /// <typeparam name="T">The type of the enum.</typeparam>
+    /// <typeparam name="T">The enum type.</typeparam>
     /// <returns>The read enum value.</returns>
-    /// <exception cref="NotSupportedException">Thrown if the enum size is not supported.</exception>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public T ReadEnum<T>() where T : struct, Enum => PacketReaderDels.Enum<T>.Reader(this);
 
     /// <summary>
-    /// Reads an enum value by parsing a string representation.
+    /// Reads an enum value written as its name.
     /// </summary>
-    /// <typeparam name="T">The type of the enum.</typeparam>
-    /// <returns>The parsed enum value.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
+    /// <typeparam name="T">The enum type.</typeparam>
+    /// <returns>The read enum value.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public T ReadEnumFromString<T>() where T : struct, Enum => Enum.Parse<T>(ReadString()!);
 
-    // ReSharper disable InvalidXmlDocComment
-#pragma warning disable CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
-
     /// <summary>
-    /// Reads a string prefixed by its length.
+    /// Reads a string with its length in front.
     /// </summary>
+    /// <param name="countType">How the length was written.</param>
+    /// <param name="returnNullOnZero">Whether an empty string reads as null.</param>
     /// <returns>The read string.</returns>
-    /// <inheritdoc cref="ReadStringOfSize"/>
-    /// <inheritdoc cref="ReadCount"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public string? ReadString(CountType countType = CountType.UShort, bool returnNullOnZero = false)
-        => ReadStringOfSize(ReadCount(countType), returnNullOnZero);
+    public string? ReadString(CountType countType = CountType.VarUInt, bool returnNullOnZero = false)
+        => Reader.ReadString((LCount)countType, returnNullOnZero);
 
     /// <summary>
-    /// Reads a pooled string prefixed by its length.
+    /// Reads a string with its length in front, sharing the instance with earlier reads of the same text.
     /// </summary>
-    /// <returns>The read pooled string.</returns>
-    /// <inheritdoc cref="ReadStringOfSize"/>
-    /// <inheritdoc cref="ReadCount"/>
+    /// <param name="countType">How the length was written.</param>
+    /// <param name="returnNullOnZero">Whether an empty string reads as null.</param>
+    /// <returns>The read string.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public string? ReadPooledString(CountType countType = CountType.UShort, bool returnNullOnZero = false)
-        => ReadPooledStringOfSize(ReadCount(countType), returnNullOnZero);
+    public string? ReadPooledString(CountType countType = CountType.VarUInt, bool returnNullOnZero = false)
+        => Reader.ReadPooledString((LCount)countType, returnNullOnZero);
 
     /// <summary>
-    /// Reads a string of the specified byte length.
+    /// Reads a string of a known length.
     /// </summary>
-    /// <inheritdoc cref="ReadStringInternal"/>
-    public string? ReadStringOfSize(int len, bool returnNullOnZero = false)
-        => ReadStringInternal(len, returnNullOnZero, false);
+    /// <param name="len">The length in bytes.</param>
+    /// <param name="returnNullOnZero">Whether an empty string reads as null.</param>
+    /// <returns>The read string.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public string? ReadStringOfSize(int len, bool returnNullOnZero = false) => Reader.ReadStringOfSize(len, returnNullOnZero);
 
     /// <summary>
-    /// Reads a pooled string of the specified byte length.
+    /// Reads a string of a known length, sharing the instance with earlier reads of the same text.
     /// </summary>
-    /// <inheritdoc cref="ReadStringInternal"/>
-    public string? ReadPooledStringOfSize(int len, bool returnNullOnZero = false)
-        => ReadStringInternal(len, returnNullOnZero, true);
+    /// <param name="len">The length in bytes.</param>
+    /// <param name="returnNullOnZero">Whether an empty string reads as null.</param>
+    /// <returns>The read string.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public string? ReadPooledStringOfSize(int len, bool returnNullOnZero = false) => Reader.ReadPooledStringOfSize(len, returnNullOnZero);
 
-    /// <summary>
-    /// Reads a string (pooled or not based on the flag) of the specified byte length.
-    /// </summary>
-    /// <param name="len">The length of the string in bytes.</param>
-    /// <param name="returnNullOnZero">Indicates whether the method should return a null if the length given is zero.</param>
-    /// <returns>The read string, or null if the length is negative.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
-    private string? ReadStringInternal(int len, bool returnNullOnZero, bool isPooled)
+    private int ReadCount(CountType countType) => countType switch
     {
-        switch (len)
-        {
-            case < 0:
-                return null;
-            case 0:
-                return returnNullOnZero ? null : string.Empty;
-        }
+        CountType.Byte => Reader.ReadByte(),
+        CountType.UShort => Reader.ReadUShort(),
+        CountType.VarUInt => (int)Reader.ReadPackedUInt(),
+        _ => throw new ArgumentOutOfRangeException(nameof(countType), countType, "Unsupported count type.")
+    };
 
-        var stringBytes = ReadRequest(len);
-        return isPooled
-            ? NetworkStringPool.GetOrAdd(stringBytes)
-            : Encoding.UTF8.GetString(stringBytes);
-    }
-
-    /// <summary>
-    /// Reads a collection from the buffer.
-    /// </summary>
-    /// <param name="countType">The type of the count value that was serialised.</param>
-    /// <inheritdoc cref="ReadCollectionOfSize"/>
     private TCollection? ReadCollection<TCollection, TItem>(Func<int, TCollection> factory, Action<TCollection, TItem> add, ReadDel<TItem> reader, CountType countType, bool returnNullOnZero)
         => ReadCollectionOfSize(ReadCount(countType), factory, add, reader, returnNullOnZero);
 
-    /// <summary>
-    /// Reads a collection using an externally provided count.
-    /// </summary>
-    /// <param name="count">The number of items to read.</param>
-    /// <param name="factory">The creation delegate for the collection.</param>
-    /// <param name="add">The delegate that maps to the collection's Add method.</param>
-    /// <param name="reader">The delegate that reads the value.</param>
-    /// <param name="returnNullOnZero">Indicates whether the method should return a null if the length given is zero.</param>
-    /// <typeparam name="TCollection">The type of the collection.</typeparam>
-    /// <typeparam name="TItem">The type of the collection's elements.</typeparam>
-    /// <returns>A collection of data deserialised from the buffer.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     private TCollection? ReadCollectionOfSize<TCollection, TItem>(int count, Func<int, TCollection> factory, Action<TCollection, TItem> add, ReadDel<TItem> reader, bool returnNullOnZero)
     {
         switch (count)
@@ -433,6 +353,7 @@ public sealed class PacketReader : PacketBuffer
         }
 
         EnsureReadable(count); // A collection must take at least N bytes, once per item
+
         var collection = factory(count);
 
         for (var i = 0; i < count; i++)
@@ -442,19 +363,24 @@ public sealed class PacketReader : PacketBuffer
     }
 
     /// <summary>
-    /// Reads an array prefixed by its length.
-    /// </summary>=
-    /// <param name="countType">The header type used to store array length.</param>=
-    /// <inheritdoc cref="ReadArrayOfSize"/>
-    public T[]? ReadArray<T>(ReadDel<T> reader, CountType countType = CountType.UShort, bool returnNullOnZero = false)
+    /// Reads an array with its count in front.
+    /// </summary>
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="reader">Reads one item.</param>
+    /// <param name="countType">How the count was written.</param>
+    /// <param name="returnNullOnZero">Whether an empty array reads as null.</param>
+    /// <returns>The read array.</returns>
+    public T[]? ReadArray<T>(ReadDel<T> reader, CountType countType = CountType.VarUInt, bool returnNullOnZero = false)
         => ReadArrayOfSize(ReadCount(countType), reader, returnNullOnZero);
 
     /// <summary>
-    /// Reads an array of the specified length.
+    /// Reads an array of a known count.
     /// </summary>
-    /// <typeparam name="T">The element type.</typeparam>
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="count">How many items there are.</param>
+    /// <param name="reader">Reads one item.</param>
+    /// <param name="returnNullOnZero">Whether an empty array reads as null.</param>
     /// <returns>The read array.</returns>
-    /// <inheritdoc cref="ReadCollectionOfSize"/>
     public T[]? ReadArrayOfSize<T>(int count, ReadDel<T> reader, bool returnNullOnZero = false)
     {
         switch (count)
@@ -466,6 +392,7 @@ public sealed class PacketReader : PacketBuffer
         }
 
         EnsureReadable(count); // An array must take at least N bytes, once per item
+
         var array = new T[count];
 
         for (var i = 0; i < array.Length; i++)
@@ -475,81 +402,94 @@ public sealed class PacketReader : PacketBuffer
     }
 
     /// <summary>
-    /// Reads a list prefixed by its length.
+    /// Reads a list with its count in front.
     /// </summary>
-    /// <param name="countType">The header type used to store list length.</param>
-    /// <inheritdoc cref="ReadListOfSize"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public List<T>? ReadList<T>(ReadDel<T> reader, CountType countType = CountType.UShort, bool returnNullOnZero = false)
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="reader">Reads one item.</param>
+    /// <param name="countType">How the count was written.</param>
+    /// <param name="returnNullOnZero">Whether an empty list reads as null.</param>
+    /// <returns>The read list.</returns>
+    public List<T>? ReadList<T>(ReadDel<T> reader, CountType countType = CountType.VarUInt, bool returnNullOnZero = false)
         => ReadCollection(PacketReaderDels.ListDels<T>.Create, PacketReaderDels.ListDels<T>.Add, reader, countType, returnNullOnZero);
 
     /// <summary>
-    /// Reads a list of the specified length.
+    /// Reads a list of a known count.
     /// </summary>
-    /// <typeparam name="T">The element type.</typeparam>
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="count">How many items there are.</param>
+    /// <param name="reader">Reads one item.</param>
+    /// <param name="returnNullOnZero">Whether an empty list reads as null.</param>
     /// <returns>The read list.</returns>
-    /// <inheritdoc cref="ReadCollectionOfSize"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public List<T>? ReadListOfSize<T>(int count, ReadDel<T> reader, bool returnNullOnZero = false)
         => ReadCollectionOfSize(count, PacketReaderDels.ListDels<T>.Create, PacketReaderDels.ListDels<T>.Add, reader, returnNullOnZero);
 
     /// <summary>
-    /// Reads a hash set prefixed by its length.
+    /// Reads a hash set with its count in front.
     /// </summary>
-    /// <param name="countType">The header type used to store set length.</param>
-    /// <inheritdoc cref="ReadHashSetOfSize"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public HashSet<T>? ReadHashSet<T>(ReadDel<T> reader, CountType countType = CountType.UShort, bool returnNullOnZero = false)
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="reader">Reads one item.</param>
+    /// <param name="countType">How the count was written.</param>
+    /// <param name="returnNullOnZero">Whether an empty set reads as null.</param>
+    /// <returns>The read set.</returns>
+    public HashSet<T>? ReadHashSet<T>(ReadDel<T> reader, CountType countType = CountType.VarUInt, bool returnNullOnZero = false)
         => ReadCollection(PacketReaderDels.HashSetDels<T>.Create, PacketReaderDels.HashSetDels<T>.Add, reader, countType, returnNullOnZero);
 
     /// <summary>
-    /// Reads a hash set of the specified length.
+    /// Reads a hash set of a known count.
     /// </summary>
-    /// <typeparam name="T">The element type.</typeparam>
-    /// <returns>The read hash set.</returns>
-    /// <inheritdoc cref="ReadCollectionOfSize"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="count">How many items there are.</param>
+    /// <param name="reader">Reads one item.</param>
+    /// <param name="returnNullOnZero">Whether an empty set reads as null.</param>
+    /// <returns>The read set.</returns>
     public HashSet<T>? ReadHashSetOfSize<T>(int count, ReadDel<T> reader, bool returnNullOnZero = false)
         => ReadCollectionOfSize(count, PacketReaderDels.HashSetDels<T>.Create, PacketReaderDels.HashSetDels<T>.Add, reader, returnNullOnZero);
 
     /// <summary>
-    /// Reads an il2cpp hash set prefixed by its length.
+    /// Reads one of the game's hash sets with its count in front.
     /// </summary>
-    /// <param name="countType">The header type used to store set length.</param>
-    /// <inheritdoc cref="ReadHashCppSetOfSize"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public CppCollections.HashSet<T>? ReadCppHashSet<T>(ReadDel<T> reader, CountType countType = CountType.UShort, bool returnNullOnZero = false)
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="reader">Reads one item.</param>
+    /// <param name="countType">How the count was written.</param>
+    /// <param name="returnNullOnZero">Whether an empty set reads as null.</param>
+    /// <returns>The read set.</returns>
+    public CppCollections.HashSet<T>? ReadCppHashSet<T>(ReadDel<T> reader, CountType countType = CountType.VarUInt, bool returnNullOnZero = false)
         => ReadCollection(PacketReaderDels.CppHashSetDels<T>.Create, PacketReaderDels.CppHashSetDels<T>.Add, reader, countType, returnNullOnZero);
 
     /// <summary>
-    /// Reads an il2cpp hash set of the specified length.
+    /// Reads one of the game's hash sets of a known count.
     /// </summary>
-    /// <typeparam name="T">The element type.</typeparam>
-    /// <returns>The read il2cpp hash set.</returns>
-    /// <inheritdoc cref="ReadCollectionOfSize"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    /// <typeparam name="T">The item type.</typeparam>
+    /// <param name="count">How many items there are.</param>
+    /// <param name="reader">Reads one item.</param>
+    /// <param name="returnNullOnZero">Whether an empty set reads as null.</param>
+    /// <returns>The read set.</returns>
     public CppCollections.HashSet<T>? ReadHashCppSetOfSize<T>(int count, ReadDel<T> reader, bool returnNullOnZero = false)
         => ReadCollectionOfSize(count, PacketReaderDels.CppHashSetDels<T>.Create, PacketReaderDels.CppHashSetDels<T>.Add, reader, returnNullOnZero);
 
     /// <summary>
-    /// Reads a dictionary prefixed by its length.
+    /// Reads a dictionary with its count in front.
     /// </summary>
-    /// <param name="countType">The header type used to store set length.</param>
-    /// <inheritdoc cref="ReadDictionaryWithSize"/>
-    public Dictionary<TKey, TValue>? ReadDictionary<TKey, TValue>(ReadDel<TKey> keyReader, ReadDel<TValue> valueReader, CountType countType = CountType.UShort, bool returnNullOnZero = false) where TKey : notnull
-        => ReadDictionaryWithSize(ReadCount(countType),  keyReader, valueReader, returnNullOnZero);
+    /// <typeparam name="TKey">The key type.</typeparam>
+    /// <typeparam name="TValue">The value type.</typeparam>
+    /// <param name="keyReader">Reads one key.</param>
+    /// <param name="valueReader">Reads one value.</param>
+    /// <param name="countType">How the count was written.</param>
+    /// <param name="returnNullOnZero">Whether an empty dictionary reads as null.</param>
+    /// <returns>The read dictionary.</returns>
+    public Dictionary<TKey, TValue>? ReadDictionary<TKey, TValue>(ReadDel<TKey> keyReader, ReadDel<TValue> valueReader, CountType countType = CountType.VarUInt, bool returnNullOnZero = false) where TKey : notnull
+        => ReadDictionaryWithSize(ReadCount(countType), keyReader, valueReader, returnNullOnZero);
 
     /// <summary>
-    /// Reads dictionary of the specified length.
+    /// Reads a dictionary of a known count.
     /// </summary>
-    /// <typeparam name="TKey">The dictionary key type.</typeparam>
-    /// <typeparam name="TValue">The dictionary value type.</typeparam>
-    /// <param name="count">The number of entries to read.</param>
-    /// <param name="keyReader">The function to read individual keys.</param>
-    /// <param name="valueReader">The function to read individual values.</param>
-    /// <param name="returnNullOnZero">Indicates whether the method should return a null if the length given is zero.</param>
+    /// <typeparam name="TKey">The key type.</typeparam>
+    /// <typeparam name="TValue">The value type.</typeparam>
+    /// <param name="count">How many entries there are.</param>
+    /// <param name="keyReader">Reads one key.</param>
+    /// <param name="valueReader">Reads one value.</param>
+    /// <param name="returnNullOnZero">Whether an empty dictionary reads as null.</param>
     /// <returns>The read dictionary.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     public Dictionary<TKey, TValue>? ReadDictionaryWithSize<TKey, TValue>(int count, ReadDel<TKey> keyReader, ReadDel<TValue> valueReader, bool returnNullOnZero = false) where TKey : notnull
     {
         switch (count)
@@ -561,6 +501,7 @@ public sealed class PacketReader : PacketBuffer
         }
 
         EnsureReadable(count * 2); // A dictionary must take at least 2N bytes, one for the key and the other for the value
+
         var dict = new Dictionary<TKey, TValue>(count);
 
         for (var i = 0; i < count; i++)
@@ -569,16 +510,11 @@ public sealed class PacketReader : PacketBuffer
         return dict;
     }
 
-    // ReSharper enable InvalidXmlDocComment
-#pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
-
     /// <summary>
-    /// Reads an object that implements <see cref="INetObject"/>.
+    /// Reads a network object.
     /// </summary>
-    /// <typeparam name="T">The type of the net object.</typeparam>
-    /// <returns>The deserialized net object.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    /// <typeparam name="T">The type of the network object.</typeparam>
+    /// <returns>The read network object.</returns>
     public T ReadNetObject<T>() where T : INetObject, new()
     {
         var result = PacketReaderDels.NetObjectFactory<T>.Factory();
@@ -586,25 +522,20 @@ public sealed class PacketReader : PacketBuffer
         return result;
     }
 
+    /// <summary>
+    /// Reads one of this mod's packets.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal T ReadPacket<T>() where T : IPacket, new()
-    {
-        EnsureReadable(1);
-        position++; // The byte header is already read, so we skip this byte
-        return ReadNetObject<T>();
-    }
+    internal T ReadPacket<T>() where T : IPacket, new() => ReadNetObject<T>();
 
     /// <summary>
     /// Reads a custom packet that implements <see cref="ICustomPacket"/>.
     /// </summary>
     /// <typeparam name="T">The type of the packet.</typeparam>
     /// <returns>The deserialised packet.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public T ReadCustomPacket<T>() where T : ICustomPacket, new()
     {
-        EnsureReadable(1);
-        position++; // The byte header is already read, so we skip this byte
+        Reader.MoveForward(1); // The byte header is already read, so we skip this byte
         return ReadNetObject<T>();
     }
 
@@ -612,170 +543,60 @@ public sealed class PacketReader : PacketBuffer
     /// Reads a packed boolean value.
     /// </summary>
     /// <returns>The unpacked boolean.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
-    public bool ReadPackedBool()
-    {
-        if (currentBitIndex >= 8)
-        {
-            currentPackedByte = ReadByte();
-            currentBitIndex = 0;
-        }
-
-        var value = (currentPackedByte & (1 << currentBitIndex)) != 0;
-        currentBitIndex++;
-        return value;
-    }
-
-    /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override void EndPackingBools() => currentBitIndex = 8;
+    public bool ReadPackedBool() => Reader.ReadPackedBool();
 
     /// <summary>
-    /// Reads a tuple value.
+    /// Reads a tuple.
     /// </summary>
-    /// <typeparam name="T">The tuple to read.</typeparam>
+    /// <typeparam name="T">The tuple type.</typeparam>
     /// <returns>The read tuple.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public T ReadTuple<T>() where T : struct, ITuple => PacketReaderDels.Tuple<T>.Reader(this);
 
     /// <summary>
-    /// Reads a generic value.
+    /// Reads any value with a known reader.
     /// </summary>
-    /// <typeparam name="T">The type to read.</typeparam>
+    /// <typeparam name="T">The value type.</typeparam>
     /// <returns>The read value.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public T ReadObject<T>() => PacketReaderDels.Object<T>.Reader(this);
 
     /// <summary>
-    /// Reads an optional value.
+    /// Reads a value that may be null, written as a flag and then the value.
     /// </summary>
-    /// <typeparam name="T">The value type to read.</typeparam>
-    /// <returns>The read value, or null.</returns>
-    /// <inheritdoc cref="EnsureReadable"/>
+    /// <typeparam name="T">The value type.</typeparam>
+    /// <returns>The read value, or the default when there was none.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public T? ReadNullable<T>() => ReadPackedBool() ? ReadObject<T>() : default;
 
     /// <summary>
     /// Reads a packed enum value.
     /// </summary>
-    /// <typeparam name="T">The type of the enum.</typeparam>
+    /// <typeparam name="T">The enum type.</typeparam>
     /// <returns>The read enum value.</returns>
-    /// <exception cref="NotSupportedException">Thrown if the enum size is not supported.</exception>
-    /// <inheritdoc cref="EnsureReadable"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public T ReadPackedEnum<T>() where T : struct, Enum => PacketReaderDels.PackedEnum<T>.Reader(this);
 
     /// <summary>
-    /// Reads a block of data into the provided span.
+    /// Reads raw bytes into a span.
     /// </summary>
-    /// <param name="destination">The destination span.</param>
-    /// <inheritdoc cref="EnsureReadable"/>
+    /// <param name="destination">Where the bytes go; its length is how many are read.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void ReadToSpan(Span<byte> destination)
-    {
-        EnsureReadable(destination.Length);
-        buffer.AsSpan(position, destination.Length).CopyTo(destination);
-        position += destination.Length;
-    }
-
-    /// <inheritdoc/>
-    public override void MoveForward(int count)
-    {
-        if (count < 0)
-            throw new ArgumentOutOfRangeException(nameof(count), "Count cannot be negative.");
-
-        EnsureReadable(count);
-        position += count;
-    }
-
-    /// <inheritdoc/>
-    public override void MoveBack(int count)
-    {
-        if (count < 0)
-            throw new ArgumentOutOfRangeException(nameof(count), "Count cannot be negative.");
-
-        if (position < count)
-            throw new InvalidOperationException("Cannot return to a position before the start of the stream!");
-
-        EndPackingBools();
-        position -= count;
-    }
-
-    private ReadOnlySpan<byte> ReadRequest(int size)
-    {
-        EnsureReadable(size);
-        var span = buffer.AsSpan(position, size);
-        position += size;
-        return span;
-    }
-
-    private void SetBuffer(byte[] data, int size = -1, bool rented = false)
-    {
-        buffer = data;
-        dataSize = size >= 0 && size <= data.Length ? size : data.Length;
-        isRented = rented;
-        Clear();
-    }
+    public void ReadToSpan(Span<byte> destination) => Reader.ReadToSpan(destination);
 
     /// <inheritdoc/>
     protected override void OnRecycle()
     {
-        if (isRented && buffer != null)
-            ArrayPool<byte>.Shared.Return(buffer);
-    }
+        if (owned && inner != null)
+            LReader.Return(inner);
 
-    private ulong ReadVarInt(int maxShift)
-    {
-        if (IsRecycled)
-            throw new InvalidOperationException("PacketReader is already recycled!");
-
-        if (buffer == null)
-            throw new InvalidOperationException("The buffer is somehow not set!");
-
-        EndPackingBools();
-
-        var result = 0ul;
-        var shift = 0;
-
-        while (true)
-        {
-            if (position >= dataSize)
-                throw new EndOfStreamException("Unexpected end of stream during VarInt.");
-
-            var b = buffer![position++];
-            result |= (ulong)(b & 0x7F) << shift;
-
-            if ((b & 0x80) == 0)
-                break;
-
-            shift += 7;
-
-            if (shift >= maxShift)
-                throw new InvalidDataException("VarInt too long");
-        }
-
-        return result;
+        inner = null;
+        owned = false;
     }
 
     /// <inheritdoc/>
     public override void Dispose() => Return(this);
-
-    /// <summary>
-    /// Reads a count value from the buffer.
-    /// </summary>
-    /// <param name="countType">The type of the value to be read.</param>
-    /// <returns></returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if an unsupported configuration was passed.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int ReadCount(CountType countType) => countType switch
-    {
-        CountType.Byte => ReadByte(),
-        CountType.UShort => ReadUShort(),
-        CountType.VarUInt => (int)ReadPackedUInt(),
-        _ => throw new ArgumentOutOfRangeException(nameof(countType), countType, "Unsupported count type.")
-    };
 
     /// <summary>
     /// Borrows a <see cref="PacketReader"/> instance from the recycle pool and initialises it with the specified data.
@@ -786,13 +607,29 @@ public sealed class PacketReader : PacketBuffer
     /// <returns>A configured <see cref="PacketReader"/>.</returns>
     public static PacketReader Borrow(byte[] data, int size = -1, bool rented = false)
     {
-        var reader = RecyclePool<PacketReader>.Borrow();
-        reader.SetBuffer(data, size, rented);
-        return reader;
+        var view = RecyclePool<PacketReader>.Borrow();
+
+        view.inner = LReader.Borrow(data, size, rented);
+        view.owned = true;
+
+        return view;
     }
 
     /// <summary>
-    /// Returns a <see cref="PacketReader"/> instance to the recycle pool.
+    /// Borrows a <see cref="PacketReader"/> over a Lattice reader it doesn't own.
+    /// </summary>
+    internal static PacketReader Over(LReader reader)
+    {
+        var view = RecyclePool<PacketReader>.Borrow();
+
+        view.inner = reader;
+        view.owned = false;
+
+        return view;
+    }
+
+    /// <summary>
+    /// Returns a <see cref="PacketReader"/> to the recycle pool.
     /// </summary>
     /// <param name="reader">The reader to return.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
