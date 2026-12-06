@@ -54,14 +54,10 @@ internal static class PlayerIds
         {
             if (File.Exists(path))
             {
-                var existing = Dpapi.Unwrap(File.ReadAllText(path), out var wasPlain)?.Trim();
+                var existing = File.ReadAllText(path).Trim();
 
-                if (existing != null && existing.Length >= bytes)
-                {
-                    if (wasPlain) Save(path, existing);
-
+                if (existing.Length >= bytes)
                     return existing;
-                }
             }
         }
         catch (Exception ex)
@@ -82,18 +78,7 @@ internal static class PlayerIds
         {
             System.IO.Directory.CreateDirectory(Directory_);
 
-            string text;
-
-            try
-            {
-                text = Dpapi.Wrap(value);
-            }
-            catch (Exception)
-            {
-                text = value;
-            }
-
-            File.WriteAllText(path, text);
+            File.WriteAllText(path, value);
         }
         catch (Exception ex)
         {
