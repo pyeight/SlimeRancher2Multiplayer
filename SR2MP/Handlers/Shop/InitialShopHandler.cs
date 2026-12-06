@@ -16,6 +16,8 @@ internal sealed class InitialShopHandler : BasePacketHandler<InitialShopPacket>
 
         try
         {
+            NetworkShopManager.FollowHostSeed(packet.SeedBase);
+
             foreach (var category in packet.Categories)
             {
                 var set = NetworkShopManager.GetOrCreate(category.Id, category.Seed);

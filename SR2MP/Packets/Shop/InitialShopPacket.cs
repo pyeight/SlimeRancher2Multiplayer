@@ -11,6 +11,8 @@ internal sealed class InitialShopPacket : IPacket
         public List<(string Item, byte Unlock, int Count)> Purchases = new();
     }
 
+    public int SeedBase;
+
     public List<Category> Categories = new();
 
     public PacketType Type => PacketType.InitialShop;
@@ -19,6 +21,7 @@ internal sealed class InitialShopPacket : IPacket
 
     public void Serialise(PacketWriter writer)
     {
+        writer.WriteInt(SeedBase);
         writer.WritePackedInt(Categories.Count);
 
         foreach (var category in Categories)
@@ -38,6 +41,7 @@ internal sealed class InitialShopPacket : IPacket
 
     public void Deserialise(PacketReader reader)
     {
+        SeedBase = reader.ReadInt();
         Categories = new List<Category>();
 
         var categories = reader.ReadPackedInt();

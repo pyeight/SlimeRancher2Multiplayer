@@ -2,6 +2,7 @@ using Il2CppInterop.Runtime;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
 using Il2CppMonomiPark.SlimeRancher.Economy;
 using Il2CppMonomiPark.SlimeRancher.Shop;
+using Il2CppMonomiPark.SlimeRancher.Shop.Runtime;
 
 namespace SR2MP.Shared.Managers;
 
@@ -25,6 +26,35 @@ internal static class NetworkShopManager
     }
 
     internal static ShopDataModel? Model => Director?._dataModel;
+
+    internal static int? HostSeedBase { get; private set; }
+
+    private static bool subscribedToDisconnect;
+
+    internal static int OwnSeedBase => ShopRuntimeRuleSetGroup.TimeIdToSeed(0);
+
+    /// <summary>
+    /// Applies the host's half of the seed, so the shops actually match
+    /// </summary>
+    internal static void FollowHostSeed(int seedBase)
+    {
+        if (!subscribedToDisconnect)
+        {
+            subscribedToDisconnect = true;
+            Main.Client.OnDisconnected += () => HostSeedBase = null;
+        }
+
+        HostSeedBase = seedBase;
+
+        var runtimes = Director?.GetAllShopRuntimes();
+
+        if (runtimes == null) return;
+
+        var count = runtimes.Cast<CppCollections.IReadOnlyCollection<ShopRuntime>>().Count;
+
+        for (var i = 0; i < count; i++)
+            runtimes[i]?.ClearItemsForRestock();
+    }
 
     /// <summary>
     /// The purchase set for a category
