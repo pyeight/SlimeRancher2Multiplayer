@@ -80,11 +80,11 @@ internal sealed class ServerPlayerLeaveHandler : BasePlayerLeaveHandler
                 Username = "SYSTEM",
                 Message = $"{leaveUsername} left the world!",
                 MessageID = $"SYSTEM_LEAVE_{playerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
-                MessageType = MultiplayerUI.SystemMessageDisconnect
+                MessageType = ChatOverlay.SystemMessageDisconnect
             };
 
             Main.Server.SendToAll(leaveChatPacket);
-            MultiplayerUI.Instance.RegisterSystemMessage($"{leaveUsername} left the world!", $"SYSTEM_LEAVE_HOST_{playerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", MultiplayerUI.SystemMessageDisconnect);
+            ChatOverlay.Instance.RegisterSystemMessage($"{leaveUsername} left the world!", $"SYSTEM_LEAVE_HOST_{playerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", ChatOverlay.SystemMessageDisconnect);
         }
         else
         {
