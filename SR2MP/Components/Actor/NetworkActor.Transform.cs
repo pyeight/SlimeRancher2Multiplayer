@@ -18,26 +18,23 @@ internal sealed partial class NetworkActor
     public float interpolationStart;
     public float interpolationEnd;
 
-    private const int ForceSendInterval = 10;
-    private int skippedUpdates;
-    private bool staggerInitialized;
+    private const int SettleSends = 2;
+    private int settleSendsLeft;
 
     private const float PositionEpsilon = 0.02f;
     private const float RotationEpsilon = 1f;      // degrees
     private const float VelocityEpsilon = 0.05f;
 
-    public void OnNetworkWorldUpdate(ActorUpdatePacket packet)
+    public void OnNetworkWorldUpdate(ActorUpdate update)
     {
         if (LocallyOwned || IsDestroyed)
             return;
 
-        UpdateOwnerValidity();
-
         previousPosition   = transform.position;
         previousRotation   = transform.rotation;
-        nextPosition       = packet.Position;
-        nextRotation       = packet.Rotation;
-        savedVelocity      = packet.Velocity;
+        nextPosition       = update.Position;
+        nextRotation       = update.Rotation;
+        savedVelocity      = update.Velocity;
         interpolationStart = UnityEngine.Time.unscaledTime;
         interpolationEnd   = interpolationStart + Timers.ActorTimer;
     }
@@ -72,24 +69,17 @@ internal sealed partial class NetworkActor
         var currentRotation = transform.rotation;
         var currentVelocity = rigidbody ? rigidbody.velocity : Vector3.zero;
 
-        if (!staggerInitialized)
-        {
-            var id = ActorId;
-
-            if (id.Value != 0)
-            {
-                skippedUpdates = (int)(id.Value % ForceSendInterval);
-                staggerInitialized = true;
-            }
-        }
-
         var changed = (currentPosition - lastSentPosition).sqrMagnitude > PositionEpsilon * PositionEpsilon
                    || (currentVelocity - lastSentVelocity).sqrMagnitude > VelocityEpsilon * VelocityEpsilon
                    || Quaternion.Angle(currentRotation, lastSentRotation) > RotationEpsilon;
 
-        if (!changed && ++skippedUpdates < ForceSendInterval) return;
+        if (changed)
+            settleSendsLeft = SettleSends;
+        else if (settleSendsLeft > 0)
+            settleSendsLeft--;
+        else
+            return;
 
-        skippedUpdates   = 0;
         lastSentPosition = currentPosition;
         lastSentRotation = currentRotation;
         lastSentVelocity = currentVelocity;
@@ -104,7 +94,7 @@ internal sealed partial class NetworkActor
         if (actorId.Value == 0)
             return;
 
-        Main.SendToAllOrServer(new ActorUpdatePacket
+        SR2MP.Shared.Managers.ActorUpdateBatcher.Add(new ActorUpdate
         {
             ActorId  = actorId,
             Position = currentPosition,
