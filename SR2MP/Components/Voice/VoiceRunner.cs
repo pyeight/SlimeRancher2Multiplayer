@@ -1,4 +1,5 @@
 ﻿using SR2MP.Components.UI;
+using SR2MP.Components.UI.Native;
 using SR2MP.Shared.Managers;
 using SR2MP.Shared.Utils;
 using SR2MP.Shared.Voice;
@@ -75,6 +76,8 @@ internal sealed class VoiceRunner : MonoBehaviour
 
     private static bool Wants()
     {
+        if (MultiplayerMenu.IsShown) return false;
+
         if (Main.VoiceOpenMic) return true;
 
         if (ChatOverlay.IsTyping || ConsoleOpen) return false;

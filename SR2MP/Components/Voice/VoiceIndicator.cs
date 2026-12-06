@@ -1,4 +1,5 @@
 using SR2MP.Components.UI;
+using SR2MP.Components.UI.Native;
 using SR2MP.Shared.Voice;
 using Starlight.Enums;
 using Starlight.Storage;
@@ -25,7 +26,7 @@ internal sealed class VoiceIndicator : MonoBehaviour
 
     public void OnGUI()
     {
-        if (!Main.VoiceEnabled || !Main.VoiceIndicatorShown || !hudVisible || ChatOverlay.HudHidden || !InSession || VoiceRunner.ConsoleOpen) return;
+        if (!Main.VoiceEnabled || !Main.VoiceIndicatorShown || !hudVisible || ChatOverlay.HudHidden || !InSession || VoiceRunner.ConsoleOpen || MultiplayerMenu.IsShown) return;
 
         var (text, color) = State();
 
