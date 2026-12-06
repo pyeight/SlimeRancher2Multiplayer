@@ -73,6 +73,11 @@ public sealed class SR2MPServer
     internal event Action<string>? CodeChanged;
 
     /// <summary>
+    /// Raised when the online service erased this install while the world was published
+    /// </summary>
+    internal event Action? Revoked;
+
+    /// <summary>
     /// The session as the online service sees it, once it has been published
     /// </summary>
     internal HostedSession? Hosted => hosted;
@@ -182,6 +187,7 @@ public sealed class SR2MPServer
             var session = await Session.Publish(net, options);
 
             session.CodeChanged += code => CodeChanged?.Invoke(code);
+            session.Revoked += () => Revoked?.Invoke();
 
             hosted = session;
 
@@ -235,6 +241,22 @@ public sealed class SR2MPServer
         hosted.CheckInNow();
     }
     
+    /// <summary>
+    /// Has the session notice a change on the service
+    /// </summary>
+    internal void CheckInNow() => hosted?.CheckInNow();
+
+    /// <summary>
+    /// Takes the world off the online service, it stays open for direct connections
+    /// </summary>
+    internal void GoOffline()
+    {
+        var session = hosted;
+
+        hosted = null;
+        session?.Withdraw();
+    }
+
     private void InvokeServerStarted()
     {
         var subscribers = OnServerStarted;
