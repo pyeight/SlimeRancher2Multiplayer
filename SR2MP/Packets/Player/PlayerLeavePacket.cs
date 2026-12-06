@@ -2,8 +2,10 @@ using SR2MP.Packets.Utils;
 
 namespace SR2MP.Packets.Player;
 
+[PickedPerPacket]
 internal sealed class PlayerLeavePacket : IPacket
 {
+    [ClaimsSender]
     public string PlayerId;
 
     public PacketType Type { get; init; }
