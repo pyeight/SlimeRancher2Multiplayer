@@ -526,7 +526,12 @@ public sealed class PacketReader : PacketBuffer
     /// Reads one of this mod's packets.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal T ReadPacket<T>() where T : IPacket, new() => ReadNetObject<T>();
+    internal T ReadPacket<T>() where T : IPacket, new()
+    {
+        Reader.MoveForward(Lattice.Packets.PacketFormat.TypeBytes);
+
+        return ReadNetObject<T>();
+    }
 
     /// <summary>
     /// Reads a custom packet that implements <see cref="ICustomPacket"/>.
