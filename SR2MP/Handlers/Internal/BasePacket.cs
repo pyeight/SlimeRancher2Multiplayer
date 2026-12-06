@@ -18,7 +18,13 @@ internal static class WorldlessPackets
         PacketType.PlayerLeave,
         PacketType.BroadcastPlayerLeave,
         PacketType.ModSync,
-        PacketType.ModSyncAck
+        PacketType.ModSyncAck,
+        PacketType.PlayerIndex,
+
+        PacketType.ActorTransfer,
+        PacketType.ActorUnload,
+        PacketType.DroneOwnership,
+        PacketType.GardenOwnership
     };
 }
 
@@ -42,6 +48,19 @@ internal abstract class BasePacketHandler<T> : IClientPacketHandler, IServerPack
     private void ProcessPacket(PacketReader reader, IPEndPoint? clientEp)
     {
         var packet = reader.ReadPacket<T>();
+
+        if (IsServerSide && clientEp != null)
+        {
+            var realId = Main.Server.PlayerIdOf(clientEp);
+
+            if (realId == null)
+            {
+                SrLogger.LogDebug($"Dropped {typeof(T).Name}: {clientEp} has not been let in.");
+                return;
+            }
+
+            ClaimStamp<T>.Apply(packet, realId);
+        }
 
         if (!WorldlessPackets.Types.Contains(packet.Type) && !GameStateLoaded)
         {
