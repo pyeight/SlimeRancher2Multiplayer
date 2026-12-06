@@ -5,6 +5,7 @@ using SR2MP.Components.Player;
 using SR2MP.Packets.Internal;
 using SR2MP.Packets.Player;
 using SR2MP.Packets.Utils;
+using SR2MP.Shared.Session;
 
 namespace SR2MP.Handlers.Internal;
 
@@ -33,8 +34,10 @@ internal sealed class ConnectionApproveHandler : BasePacketHandler<ConnectionApp
 
             // todo: resync players too
             foreach (var (id, username) in packet.OtherPlayers)
-                SpawnPlayer(id, username);
+                AddPlayerObject(id, username);
         }
+
+        SessionSettings.AdoptFromHost(packet.VoiceProximity, packet.SeparateUpgrades);
 
         HandlingPacket = true;
         SceneContext.Instance.PlayerState._model.SetCurrency(GameContext.Instance.LookupDirector._currencyList[0].Cast<ICurrency>(), packet.Money);
@@ -51,7 +54,7 @@ internal sealed class ConnectionApproveHandler : BasePacketHandler<ConnectionApp
         return false;
     }
 
-    private static void SpawnPlayer(string id, string name)
+    private static void AddPlayerObject(string id, string name)
     {
         var playerObject = Object.Instantiate(PlayerPrefab).GetComponent<NetworkPlayer>();
         playerObject.gameObject.SetActive(true);

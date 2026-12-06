@@ -87,5 +87,10 @@ public enum NetworkChannel : byte
     /// API (use the other channels if you can)
     /// Useful for small things that should still be seperated
     /// </summary>
-    API = 13
+    API = 13,
+
+    /// <summary>
+    /// Voice chat audio frames
+    /// </summary>
+    Voice = 14
 }

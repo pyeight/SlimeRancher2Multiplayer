@@ -2,9 +2,10 @@
 using Il2CppMonomiPark.SlimeRancher.Economy;
 using SR2MP.Api;
 using SR2MP.Packets.Internal;
-using SR2MP.Packets.Loading;
 using SR2MP.Packets.Utils;
 using SR2MP.Shared.Managers;
+using SR2MP.Shared.Session;
+using SR2MP.Shared.Voice;
 
 namespace SR2MP.Handlers.Internal;
 
@@ -68,6 +69,8 @@ internal sealed class ModSyncAckHandler : BasePacketHandler<ModSyncPacket>
             Money = money,
             RainbowMoney = rainbowMoney,
             AllowCheats = Main.AllowCheats,
+            VoiceProximity = VoiceSettings.Proximity,
+            SeparateUpgrades = SessionSettings.SeparateUpgrades,
             NetData = netData
         };
 

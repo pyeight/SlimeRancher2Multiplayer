@@ -12,6 +12,8 @@ internal sealed class ConnectionApprovePacket : IPacket
     public int Money;
     public int RainbowMoney;
     public bool AllowCheats;
+    public bool VoiceProximity;
+    public bool SeparateUpgrades;
 
     public List<ModNetData> NetData;
 
@@ -23,6 +25,8 @@ internal sealed class ConnectionApprovePacket : IPacket
     {
         writer.WritePackedBool(InitialJoin);
         writer.WritePackedBool(AllowCheats);
+        writer.WritePackedBool(VoiceProximity);
+        writer.WritePackedBool(SeparateUpgrades);
 
         writer.WriteStringWithoutSize(PlayerId);
 
@@ -45,6 +49,8 @@ internal sealed class ConnectionApprovePacket : IPacket
     {
         InitialJoin = reader.ReadPackedBool();
         AllowCheats = reader.ReadPackedBool();
+        VoiceProximity = reader.ReadPackedBool();
+        SeparateUpgrades = reader.ReadPackedBool();
 
         PlayerId = reader.ReadPooledStringOfSize(16)!;
 
