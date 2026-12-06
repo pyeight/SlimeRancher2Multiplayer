@@ -1,8 +1,29 @@
 <Project>
-  <Target Name="ILRepackMerge" AfterTargets="Build">
+    <Target Name="TrimLattice" AfterTargets="Build">
+    <PropertyGroup>
+      <_TrimDirectory>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)trimmed\</_TrimDirectory>
+      <_LatticeAssembly>$(MSBuildProjectDirectory)\Bundled\Lattice.dll</_LatticeAssembly>
+    </PropertyGroup>
+    <ItemGroup>
+      <_TrimArgument Include="-a &quot;$(MSBuildProjectDirectory)\$(IntermediateOutputPath)$(TargetFileName)&quot; all" />
+      <_TrimArgument Include="-reference &quot;$(_LatticeAssembly)&quot;" />
+      <_TrimArgument Include="@(ReferencePath->'-reference &quot;%(FullPath)&quot;')" Condition="'%(Filename)' != 'Lattice'" />
+      <_TrimArgument Include="--action skip" />
+      <_TrimArgument Include="--action copy SR2MP" />
+      <_TrimArgument Include="--action link Lattice" />
+      <_TrimArgument Include="--skip-unresolved true" />
+      <_TrimArgument Include="--warn 0" />
+      <_TrimArgument Include="-out &quot;$(_TrimDirectory.TrimEnd('\'))&quot;" />
+    </ItemGroup>
+    <RemoveDir Directories="$(_TrimDirectory)" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)trim.rsp" Lines="@(_TrimArgument)" Overwrite="true" />
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;$(PkgMicrosoft_NET_ILLink_Tasks)\tools\net\illink.dll&quot; @&quot;$(IntermediateOutputPath)trim.rsp&quot;" />
+  </Target>
+
+  <Target Name="ILRepackMerge" AfterTargets="Build" DependsOnTargets="TrimLattice">
     <ItemGroup>
       <MergeInputAssembly Include="$(TargetPath)" />
-      <MergeInputAssembly Include="$(MSBuildProjectDirectory)\Bundled\Lattice.dll" />
+      <MergeInputAssembly Include="$(_TrimDirectory)Lattice.dll" />
     </ItemGroup>
     <ILRepack
       Parallel="true"

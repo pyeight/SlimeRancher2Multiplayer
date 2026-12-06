@@ -11,7 +11,7 @@ using MelonLoader;
 [assembly: AssemblyFileVersion(BuildInfo.MelonVersion)]
 
 
-[assembly: MelonOptionalDependencies("DiscordRPC", "SharpOpenNat")]
+[assembly: MelonOptionalDependencies("DiscordRPC", "SharpOpenNat", "NAudio.Core", "NAudio.WinMM", "NAudio.Wasapi", "Concentus")]
 
 [assembly: VerifyLoaderVersion(0, 7, 3, true)]
 [assembly: MelonColor(255, 77, 149, 203)]

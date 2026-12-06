@@ -12,13 +12,13 @@ using System.Diagnostics.CodeAnalysis; using System.IO; using System.Reflection;
 // This will show an error message to the user, if Starlight isn't installed!
 // This also allows you to provide a required game or Starlight version
 
-// [assembly: MelonInfo(typeof(OptionFileEntrypoint),  
-//     //Those infos are only shown by MelonLoader in the console when starting up
-//     //They don't have to match the real ones.
-//     BuildInfo.Name, //Put in the Expansions name
-//     BuildInfo.MelonVersion,  //Put in the version
-//     BuildInfo.Author //Put in your name
-//     )]
+[assembly: MelonInfo(typeof(OptionFileEntrypoint),
+    //Those infos are only shown by MelonLoader in the console when starting up
+    //They don't have to match the real ones.
+    BuildInfo.Name, //Put in the Expansions name
+    BuildInfo.MelonVersion,  //Put in the version
+    BuildInfo.Author //Put in your name
+    )]
 [SuppressMessage("ReSharper", "CheckNamespace")]
 static class OptionFileInfo
 {

@@ -32,6 +32,9 @@
     <Reference Include="Bundled\*.dll">
       <Private>false</Private>
     </Reference>
+      
+    <PackageReference Include="ILRepack.Lib.MSBuild.Task" Version="2.0.45" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" Version="10.0.11" PrivateAssets="all" ExcludeAssets="all" GeneratePathProperty="true" />
 
     <PackageReference Include="Roslynator.Analyzers" Version="4.15.0" PrivateAssets="all" ExcludeAssets="runtime">
       <IncludeAssets>compile; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -47,7 +50,7 @@
     </PackageReference>
 
     <!-- <EmbeddedResource Include="Resources\*" /> -->
-    <EmbeddedResource Include="Bundled\**">
+    <EmbeddedResource Include="Bundled\**" Exclude="Bundled\Lattice.dll">
         <LogicalName>$([System.String]::Copy('$(RootNamespace).Bundled.%(RecursiveDir)%(FileName)%(Extension)').Replace('\', '.').Replace('/', '.'))</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="Assets\**">
