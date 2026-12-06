@@ -4,7 +4,7 @@ using SR2MP.Packets.Economy;
 
 namespace SR2MP.Patches.Economy;
 
-[HarmonyPatch(typeof(PlortEconomyDirector), nameof(PlortEconomyDirector.ResetPrices))]
+[HarmonyPatch(declaringType: typeof(PlortEconomyDirector), methodName: nameof(PlortEconomyDirector.ResetPrices))]
 internal static class PriceResetPatch
 {
     public static bool Prefix()
