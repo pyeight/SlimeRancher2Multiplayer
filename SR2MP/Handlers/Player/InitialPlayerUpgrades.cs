@@ -2,6 +2,7 @@ using System.Net;
 using SR2MP.Handlers.Internal;
 using SR2MP.Packets.Loading;
 using SR2MP.Packets.Utils;
+using SR2MP.Shared.Session;
 
 namespace SR2MP.Handlers.Player;
 
@@ -10,6 +11,8 @@ internal sealed class PlayerUpgradesLoadHandler : BasePacketHandler<InitialUpgra
 {
     protected override bool Handle(InitialUpgradesPacket packet, IPEndPoint? _)
     {
+        if (SessionSettings.SeparateUpgrades) return false;
+
         var upgradesList = GameContext.Instance.LookupDirector._upgradeDefinitions;
 
         foreach (var upgradeLevel in packet.Upgrades)

@@ -1,6 +1,7 @@
 using HarmonyLib;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
 using SR2MP.Packets.Upgrade;
+using SR2MP.Shared.Session;
 
 namespace SR2MP.Patches.Player;
 
@@ -10,6 +11,8 @@ internal static class OnPlayerUpgraded
     public static void Postfix(UpgradeDefinition definition)
     {
         if (HandlingPacket) return;
+
+        if (SessionSettings.SeparateUpgrades) return;
 
         if (!Main.Server.IsRunning && !Main.Client.IsConnected) return;
 

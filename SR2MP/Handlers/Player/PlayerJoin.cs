@@ -2,9 +2,11 @@ using System.Net;
 using SR2MP.Components.Player;
 using SR2MP.Components.UI;
 using SR2MP.Handlers.Internal;
+using SR2MP.Net;
 using SR2MP.Packets;
 using SR2MP.Packets.Player;
 using SR2MP.Packets.Utils;
+using SR2MP.Shared.Managers;
 
 namespace SR2MP.Handlers.Player;
 
@@ -62,6 +64,8 @@ internal sealed class ServerPlayerJoinHandler : BasePlayerJoinHandler
 
         InstantiatePlayer(packet);
 
+        PlayerIndex.HostRename(packet.PlayerId, packet.PlayerName ?? string.Empty);
+
         var joinPacket = new PlayerJoinPacket
         {
             Type = PacketType.BroadcastPlayerJoin,
@@ -74,12 +78,15 @@ internal sealed class ServerPlayerJoinHandler : BasePlayerJoinHandler
             Username = "SYSTEM",
             Message = $"{packet.PlayerName} joined the world!",
             MessageID = $"SYSTEM_JOIN_{packet.PlayerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
-            MessageType = MultiplayerUI.SystemMessageConnect
+            MessageType = ChatOverlay.SystemMessageConnect
         };
 
         Main.Server.SendToAll(joinPacket);
         Main.Server.SendToAllExcept(joinChatPacket, clientEp);
-        MultiplayerUI.Instance.RegisterSystemMessage($"{packet.PlayerName} joined the world!", $"SYSTEM_JOIN_HOST_{packet.PlayerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", MultiplayerUI.SystemMessageConnect);
+
+        PlayerStateManager.SendStoredTo(packet.PlayerId, clientEp);
+
+        ChatOverlay.Instance.RegisterSystemMessage($"{packet.PlayerName} joined the world!", $"SYSTEM_JOIN_HOST_{packet.PlayerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", ChatOverlay.SystemMessageConnect);
 
         return false;
     }

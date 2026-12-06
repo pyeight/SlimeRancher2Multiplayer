@@ -2,6 +2,7 @@ using System.Net;
 using SR2MP.Handlers.Internal;
 using SR2MP.Packets.Upgrade;
 using SR2MP.Packets.Utils;
+using SR2MP.Shared.Session;
 
 namespace SR2MP.Handlers.Player;
 
@@ -10,6 +11,8 @@ internal sealed class PlayerUpgradeHandler : BasePacketHandler<PlayerUpgradePack
 {
     protected override bool Handle(PlayerUpgradePacket packet, IPEndPoint? _)
     {
+        if (SessionSettings.SeparateUpgrades) return false;
+
         var model = SceneContext.Instance.PlayerState._model.upgradeModel;
 
         var upgrade = model.upgradeDefinitions.items._items.FirstOrDefault(
