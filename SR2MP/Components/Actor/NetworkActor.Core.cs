@@ -6,6 +6,7 @@ using Il2CppMonomiPark.SlimeRancher.Regions;
 using Il2CppMonomiPark.SlimeRancher.Slime;
 using JetBrains.Annotations;
 using SR2MP.Packets.Actor;
+using SR2MP.Shared.Managers;
 using SR2MP.Shared.Utils;
 using Starlight.Storage;
 using Delegate = Il2CppSystem.Delegate;
@@ -29,23 +30,7 @@ internal sealed partial class NetworkActor : MonoBehaviour
     public bool  IsDestroyed;
     public byte  AttemptedGetIdentifiable;
     public bool  CachedLocallyOwned;
-
-    public string CurrentOwnerId = string.Empty;
-
-    private float lastOwnerHeardTime;
-    private float ownerSilenceThreshold;
-    private const float OwnerSilenceMin = 5f;
-    private const float OwnerSilenceMax = 11f;
-
-    internal bool OwnerRecentlyHeard => UnityEngine.Time.time - lastOwnerHeardTime < ownerSilenceThreshold;
-
-    private void UpdateOwnerValidity() => lastOwnerHeardTime = UnityEngine.Time.time;
-
-    private void ResetOwnerValidityTime()
-    {
-        lastOwnerHeardTime = UnityEngine.Time.time;
-        ownerSilenceThreshold = UnityEngine.Random.Range(OwnerSilenceMin, OwnerSilenceMax);
-    }
+    public string CurrentOwnerId => NetworkActorManager.Owners.OwnerOf(ActorId.Value);
 
     private bool? CycleReleasing => cycle?._preparingToRelease;
     private bool? cachedCycleReleasing;
@@ -109,7 +94,7 @@ internal sealed partial class NetworkActor : MonoBehaviour
 
     public bool LocallyOwned { get; set; }
 
-    private void InitializeComponents()
+    private void CacheComponents()
     {
         emotions     = GetComponent<SlimeEmotions>();
         rigidbody    = GetComponent<Rigidbody>();
@@ -118,6 +103,8 @@ internal sealed partial class NetworkActor : MonoBehaviour
         RegionMember = GetComponent<RegionMember>();
 
         InitializeLabyrinthComponents();
+        InitializeTimers();
+        InitializeSlimeAi();
     }
     
     public void Start()
@@ -126,19 +113,23 @@ internal sealed partial class NetworkActor : MonoBehaviour
         {
             if (GetComponent<Gadget>() || GetComponent<SRCharacterController>())
             {
-                Destroy(this);
+                Destroy(obj: this);
                 return;
             }
 
-            InitializeComponents();
+            CacheComponents();
+
+            if ((Main.Server.IsRunning || Main.Client.IsConnected) && ActorId.Value != 0)
+                LocallyOwned = CurrentOwnerId == LocalID;
 
             CachedLocallyOwned = LocallyOwned;
-            ResetOwnerValidityTime();
 
             GetActorType();
 
             SetRigidbodyState(LocallyOwned);
             ApplyLabyrinthSimulationGate();
+            ApplyTimerGate();
+            ApplySlimeAiGate();
 
             if (RegionMember != null)
                 SetupHibernationEvent();
@@ -185,10 +176,18 @@ internal sealed partial class NetworkActor : MonoBehaviour
         }
     }
 
+    private const float ReleaseAfter = 1f;
+    private float asleepSince = -1f;
+
     [HideFromIl2Cpp]
-    private IEnumerator WaitOneFrameOnHibernationChange(bool hibernating)
+    private IEnumerator SettleHibernationChange(bool hibernating)
     {
-        yield return null;
+        asleepSince = hibernating ? UnityEngine.Time.unscaledTime : -1f;
+
+        if (hibernating)
+            yield return new WaitForSecondsRealtime(ReleaseAfter);
+        else
+            yield return null;
 
         if (!IsValid || IsDestroyed)
             yield break;
@@ -200,24 +199,24 @@ internal sealed partial class NetworkActor : MonoBehaviour
             if (actorId.Value == 0)
                 yield break;
 
-            LocallyOwned = !hibernating;
-
             if (hibernating)
-                Main.SendToAllOrServer(new ActorUnloadPacket
-                {
-                    ActorId  = actorId,
-                    SenderId = LocalID
-                });
-            else
-                Main.SendToAllOrServer(new ActorTransferPacket
-                {
-                    ActorId = actorId,
-                    OwnerId = LocalID
-                });
+            {
+                var sleptThrough = asleepSince >= 0f && UnityEngine.Time.unscaledTime - asleepSince >= ReleaseAfter;
+
+                if (sleptThrough && LocallyOwned) NetworkActorManager.Release(actorId);
+
+                yield break;
+            }
+
+            if (LocallyOwned || NetworkActorManager.HasLiveOwner(this)) yield break;
+
+            if (!NetworkActorManager.IsNearestPlayer(transform.position, CurrentOwnerId)) yield break;
+
+            NetworkActorManager.ClaimOwnership(actorId);
         }
         catch (Exception ex)
         {
-            SrLogger.LogError($"WaitOneFrameOnHibernationChange error: {ex}");
+            SrLogger.LogError($"SettleHibernationChange error: {ex}");
             IsValid = false;
         }
     }
@@ -229,7 +228,7 @@ internal sealed partial class NetworkActor : MonoBehaviour
 
         try
         {
-            ContextShortcuts.StartCoroutine(WaitOneFrameOnHibernationChange(value));
+            ContextShortcuts.StartCoroutine(SettleHibernationChange(value));
         }
         catch (Exception ex)
         {
@@ -255,6 +254,11 @@ internal sealed partial class NetworkActor : MonoBehaviour
             HandleOwnershipChange();
             HandleCycleReleasing();
 
+            if (LocallyOwned)
+                UpdateSlimeAiOwner();
+            else
+                RestoreSlimeAiOutsideSession();
+
             UpdateInterpolation();
 
             SyncTimer -= UnityEngine.Time.unscaledDeltaTime;
@@ -279,18 +283,22 @@ internal sealed partial class NetworkActor : MonoBehaviour
 
     private void HandleOwnershipChange()
     {
-        if (CachedLocallyOwned != LocallyOwned)
+        if (LocallyOwned != CachedLocallyOwned)
         {
             SetRigidbodyState(LocallyOwned);
             ApplyLabyrinthSimulationGate();
+            ApplyTimerGate();
+            ApplySlimeAiGate();
 
             if (LocallyOwned && rigidbody)
                 rigidbody.velocity = savedVelocity;
 
             if (LocallyOwned)
+            {
                 RestoreStateOnOwnership();
-            else
-                ResetOwnerValidityTime();
+                
+                settleSendsLeft = SettleSends;
+            }
         }
 
         CachedLocallyOwned = LocallyOwned;
@@ -313,6 +321,23 @@ internal sealed partial class NetworkActor : MonoBehaviour
         }
     }
 
+    private void ReleaseOnLeavingZone()
+    {
+        if (!Main.Server.IsRunning && !Main.Client.IsConnected) return;
+
+        try
+        {
+            var actorId = ActorId;
+
+            if (actorId.Value != 0)
+                NetworkActorManager.Release(actorId);
+        }
+        catch
+        {
+            // ignored
+        }
+    }
+
     [UsedImplicitly]
     public void OnDestroy()
     {
@@ -320,17 +345,23 @@ internal sealed partial class NetworkActor : MonoBehaviour
         IsValid     = false;
 
         ResetLabyrinthToVanilla();
+        ResetTimersToVanilla();
+        ResetSlimeAiToVanilla();
 
         if (LocallyOwned)
         {
             if (SystemContext.Instance != null && SystemContext.Instance.SceneLoader != null && SystemContext.Instance.SceneLoader.IsSceneLoadInProgress)
+            {
+                ReleaseOnLeavingZone();
                 return;
+            }
 
             try
             {
                 if (ActorId.Value != 0)
                 {
                     ActorManager.Actors.Remove(ActorId.Value);
+                    NetworkActorManager.Owners.Forget(ActorId.Value);
 
                     if (Main.Server.IsRunning || Main.Client.IsConnected)
                     {

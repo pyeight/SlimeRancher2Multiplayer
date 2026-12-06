@@ -2,41 +2,30 @@ using System.Net;
 using SR2MP.Handlers.Internal;
 using SR2MP.Packets.Actor;
 using SR2MP.Packets.Utils;
+using SR2MP.Shared.Managers;
 
 namespace SR2MP.Handlers.Actor;
 
-[PacketHandler((byte)PacketType.ActorUnload)]
+[PacketHandler(packetType: (byte)PacketType.ActorUnload)]
 internal sealed class ActorUnloadHandler : BasePacketHandler<ActorUnloadPacket>
 {
     protected override bool Handle(ActorUnloadPacket packet, IPEndPoint? _)
     {
-        if (!ActorManager.Actors.TryGetValue(packet.ActorId.Value, out var actor))
-            return false;
+        var id = packet.ActorId.Value;
 
-        if (!actor.TryGetNetworkComponent(out var component))
-            return false;
+        if (!NetworkActorManager.Owners.Record(id, string.Empty, packet.Number)) return true;
 
-        if (!component.RegionMember)
-            return false;
-        
-        if (!string.IsNullOrEmpty(component.CurrentOwnerId) &&
-            component.CurrentOwnerId != packet.SenderId)
-            return false;
+        NetworkActorManager.Adopt(id);
 
-        if (!component.RegionMember!._hibernating)
-        {
-            component.LocallyOwned = true;
-            component.CurrentOwnerId = LocalID;
+        if (!ActorManager.Actors.TryGetValue(id, out var actor) || !actor.TryGetNetworkComponent(out var component)) return true;
 
-            Main.SendToAllOrServer(new ActorTransferPacket
-            {
-                ActorId = packet.ActorId,
-                OwnerId = LocalID
-            });
-            return false;
-        }
-        
-        component.LocallyOwned = false;
+        var region = component.RegionMember;
+
+        if (!region || region!._hibernating) return true;
+
+        if (NetworkActorManager.IsNearestPlayer(component.transform.position, packet.SenderId))
+            NetworkActorManager.ClaimOwnership(packet.ActorId);
+
         return true;
     }
 }

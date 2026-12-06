@@ -29,6 +29,7 @@ internal sealed class ActorDestroyHandler : BasePacketHandler<ActorDestroyPacket
                     NetworkDroneManager.RemoveStationDrone(packet.ActorId);
 
                 ActorManager.Actors.Remove(actor.actorId.Value);
+                NetworkActorManager.Owners.Forget(actor.actorId.Value);
 
                 if (actor.ident.IsGadget())
                 {
@@ -60,11 +61,11 @@ internal sealed class ActorDestroyHandler : BasePacketHandler<ActorDestroyPacket
         {
             try
             {
-                var obj = actor.GetGameObject();
+                var shown = actor.GetGameObject();
 
-                if (obj)
+                if (shown)
                 {
-                    Destroyer.DestroyAny(obj, "SR2MP.ActorDestroyHandler");
+                    Destroyer.DestroyAny(shown, "SR2MP.ActorDestroyHandler");
                     yield break;
                 }
             }

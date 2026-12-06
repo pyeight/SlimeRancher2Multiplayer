@@ -83,16 +83,15 @@ internal sealed class ActorsLoadHandler : BasePacketHandler<InitialActorsPacket>
 
         NetworkGadgetManager.CacheTeleporterStates();
 
-        var toRemove = new CppCollections.Dictionary<ActorId, IdentifiableModel>(
-            GameState.identifiables
-                .Cast<CppCollections.IDictionary<ActorId, IdentifiableModel>>());
+        var leftovers = new CppCollections.Dictionary<ActorId, IdentifiableModel>(
+            GameState.identifiables.Cast<CppCollections.IDictionary<ActorId, IdentifiableModel>>());
 
         var destroyed = false;
 
         HandlingPacket = true;
         try
         {
-            foreach (var (id, value) in toRemove)
+            foreach (var (id, value) in leftovers)
             {
                 if (value.ident.IsPlayer)
                     continue;
@@ -135,7 +134,10 @@ internal sealed class ActorsLoadHandler : BasePacketHandler<InitialActorsPacket>
         {
             try
             {
-                ActorManager.TrySpawnInitialActor(actor, out var _);
+                NetworkActorManager.Owners.Record(actor.ActorId, actor.OwnerId, actor.OwnerNumber);
+
+                ActorManager.TrySpawnInitialActor(actor, out _);
+                NetworkActorManager.Adopt(actor.ActorId);
             }
             catch (Exception ex)
             {
@@ -143,8 +145,8 @@ internal sealed class ActorsLoadHandler : BasePacketHandler<InitialActorsPacket>
             }
         }
 
-        ActorManager.TakeOwnershipOfNearby();
-        
+        ActorManager.TakeOwnershipOfNearby(false, true);
+
         StartCoroutine(NetworkGadgetManager.RelinkGadgets());
         StartCoroutine((NetworkGadgetManager.RepairTeleporterLinks()));
     }

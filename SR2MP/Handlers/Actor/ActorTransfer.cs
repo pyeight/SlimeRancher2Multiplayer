@@ -11,7 +11,7 @@ internal sealed class ActorTransferHandler : BasePacketHandler<ActorTransferPack
 {
     protected override bool Handle(ActorTransferPacket packet, IPEndPoint? _)
     {
-        NetworkActorManager.ApplyOwnership(packet);
+        NetworkActorManager.ApplyTransfer(packet);
 
         return true;
     }

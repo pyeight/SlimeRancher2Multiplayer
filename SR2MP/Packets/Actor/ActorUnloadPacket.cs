@@ -3,11 +3,17 @@ using SR2MP.Packets.Utils;
 
 namespace SR2MP.Packets.Actor;
 
-// Not sure what to call it, 'unload' as in when the actor leaves render distance.
 internal sealed class ActorUnloadPacket : IPacket
 {
     public ActorId ActorId;
+
+    [ClaimsSender]
     public string SenderId = string.Empty;
+
+    /// <summary>
+    /// How many times the actor has changed hands
+    /// </summary>
+    public int Number;
 
     public PacketType Type => PacketType.ActorUnload;
     public PacketReliability Reliability => PacketReliability.Reliable;
@@ -15,13 +21,15 @@ internal sealed class ActorUnloadPacket : IPacket
 
     public void Serialise(PacketWriter writer)
     {
+        writer.WritePackedUInt(SR2MP.Net.PlayerIndex.SlotOf(SenderId) ?? ushort.MaxValue);
         writer.WritePackedLong(ActorId.Value);
-        writer.WriteString(SenderId);
+        writer.WritePackedInt(Number);
     }
 
     public void Deserialise(PacketReader reader)
     {
+        SenderId = SR2MP.Net.PlayerIndex.IdOf((ushort)reader.ReadPackedUInt()) ?? string.Empty;
         ActorId = new ActorId(reader.ReadPackedLong());
-        SenderId = reader.ReadPooledString() ?? string.Empty;
+        Number = reader.ReadPackedInt();
     }
 }

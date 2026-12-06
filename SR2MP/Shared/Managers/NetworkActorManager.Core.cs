@@ -1,5 +1,6 @@
 using System.Collections;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
+using Il2CppMonomiPark.SlimeRancher.SceneManagement;
 using SR2MP.Components.Actor;
 using SR2MP.Packets.Actor;
 
@@ -24,7 +25,49 @@ internal sealed partial class NetworkActorManager
         ActorTypes[-1] = null!;
 
         StartCoroutine(ZoneLoadingLoop());
+        StartCoroutine(ZoneLoop());
         StartCoroutine(OwnUnownedSlimesLoop());
+        StartCoroutine(ActorQueueLoop());
+        StartCoroutine(RadiancyGuardLoop());
+    }
+
+    private IEnumerator ActorQueueLoop()
+    {
+        while (true)
+        {
+            yield return new WaitForSeconds(0.25f);
+
+            if (!Main.Server.IsRunning && !Main.Client.IsConnected)
+            {
+                ActorQueue.Clear();
+                continue;
+            }
+
+            ActorQueue.Process();
+        }
+    }
+
+    private static bool InPlayingSession
+        => (Main.Server.IsRunning || Main.Client.IsConnected)
+           && SystemContext.Instance.SceneLoader.IsCurrentSceneGroupGameplay();
+
+    private static IEnumerator RadiancyGuardLoop()
+    {
+        while (true)
+        {
+            yield return new WaitForSeconds(3f);
+
+            if (!InPlayingSession) continue;
+
+            try
+            {
+                SlimeRadiancy.Repair();
+            }
+            catch (Exception ex)
+            {
+                SrLogger.LogDebug($"Radiance check failed: {ex.Message}");
+            }
+        }
     }
 
     private IEnumerator OwnUnownedSlimesLoop()
@@ -33,16 +76,28 @@ internal sealed partial class NetworkActorManager
         {
             yield return new WaitForSeconds(2f);
 
-            if (!Main.Server.IsRunning && !Main.Client.IsConnected)
-                continue;
-
-            if (!SystemContext.Instance.SceneLoader.IsCurrentSceneGroupGameplay())
-                continue;
-
-            if (SceneContext.Instance?.player == null)
-                continue;
+            if (!InPlayingSession || SceneContext.Instance?.player == null) continue;
 
             TakeOwnershipOfNearby(true);
+        }
+    }
+
+    private static IEnumerator ZoneLoop()
+    {
+        while (true)
+        {
+            yield return new WaitForSeconds(1f);
+
+            NetworkZoneManager.Refresh();
+
+            try
+            {
+                NetworkRanchManager.Tick();
+            }
+            catch (Exception ex)
+            {
+                SrLogger.LogDebug($"Ranch guard failed: {ex.Message}");
+            }
         }
     }
 
@@ -50,93 +105,107 @@ internal sealed partial class NetworkActorManager
     {
         while (true)
         {
-            yield return new WaitForSceneGroupLoad(false);
+            yield return new WaitForSceneGroupLoad(waitWhileLoading: false);
+
+            NetworkZoneManager.Rebuilding = true;
+
             yield return new WaitForSceneGroupLoad();
 
-            if (!Main.Server.IsRunning && !Main.Client.IsConnected)
-                continue;
-
-            if (!SystemContext.Instance.SceneLoader.IsCurrentSceneGroupGameplay())
-                continue;
-
-            var gameModel = SceneContext.Instance?.GameModel;
-            if (!gameModel)
-                continue;
-
-            var scene = SystemContext.Instance.SceneLoader.CurrentSceneGroup;
-
-            foreach (var actor in gameModel!.identifiables)
+            try
             {
-                if (actor.value.ident.IsPlayer)
-                    continue;
-
-                if (actor.value.TryCast<ActorModel>() == null)
-                    continue;
-
-                var obj = actor.value.GetGameObject();
-                if (!obj)
-                    continue;
-
-                Object.Destroy(obj);
-                Actors.Remove(actor.value.actorId.Value);
+                RebuildLoadedZone();
             }
-
-            foreach (var actor2 in gameModel.identifiables)
+            finally
             {
-                if (actor2.value.ident.IsPlayer)
-                    continue;
-
-                var model = actor2.value.TryCast<ActorModel>();
-
-                if (model == null)
-                    continue;
-
-                if (!model.ident.prefab)
-                    continue;
-
-                if (actor2.value.sceneGroup != scene)
-                    continue;
-
-                HandlingPacket = true;
-                var obj = InstantiationHelpers.InstantiateActorFromModel(model);
-                HandlingPacket = false;
-
-                if (!obj)
-                    continue;
-
-                var networkComponent = obj.AddComponent<NetworkActor>();
-
-                networkComponent.previousPosition = model.lastPosition;
-                networkComponent.nextPosition     = model.lastPosition;
-                networkComponent.previousRotation = model.lastRotation;
-                networkComponent.nextRotation     = model.lastRotation;
-
-                Actors.Add(model.actorId.Value, model);
+                NetworkZoneManager.Rebuilding = false;
             }
+        }
+    }
 
-            TakeOwnershipOfNearby();
+    private void RebuildLoadedZone()
+    {
+        if (!InPlayingSession) return;
+
+        var model = SceneContext.Instance?.GameModel;
+
+        if (!model) return;
+
+        RebuildZoneActors(model!, SystemContext.Instance.SceneLoader.CurrentSceneGroup);
+
+        TakeOwnershipOfNearby(false, true);
+
+        try
+        {
+            SlimeRadiancy.Repair();
+        }
+        catch (Exception ex)
+        {
+            SrLogger.LogDebug($"Radiance check after a zone load failed: {ex.Message}");
+        }
+    }
+
+    private void RebuildZoneActors(GameModel gameModel, SceneGroup zone)
+    {
+        foreach (var entry in gameModel.identifiables)
+        {
+            var identifiable = entry.value;
+
+            if (identifiable.ident.IsPlayer || identifiable.TryCast<ActorModel>() == null) continue;
+
+            var leftover = identifiable.GetGameObject();
+
+            if (!leftover) continue;
+
+            Object.Destroy(leftover);
+            Actors.Remove(identifiable.actorId.Value);
+        }
+
+        foreach (var entry in gameModel.identifiables)
+        {
+            var identifiable = entry.value;
+
+            if (identifiable.ident.IsPlayer) continue;
+
+            var actor = identifiable.TryCast<ActorModel>();
+
+            if (actor == null || !actor.ident.prefab || identifiable.sceneGroup != zone) continue;
+
+            HandlingPacket = true;
+            var body = InstantiationHelpers.InstantiateActorFromModel(actor);
+            HandlingPacket = false;
+
+            if (!body) continue;
+
+            var network = body.AddComponent<NetworkActor>();
+
+            network.previousPosition = network.nextPosition = actor.lastPosition;
+            network.previousRotation = network.nextRotation = actor.lastRotation;
+
+            Actors.Add(actor.actorId.Value, actor);
         }
     }
 
     private static bool ActorIDAlreadyInUse(ActorId id)
         => SceneContext.Instance?.GameModel?.TryGetIdentifiableModel(id, out _) ?? false;
 
-    public static long GetHighestActorIdInRange(long min, long max)
+    /// <summary>
+    /// The largest actor id from <paramref name="min"/> to below <paramref name="max"/>, or <paramref name="min"/>
+    /// </summary>
+    public static long HighestActorIdBetween(long min, long max)
     {
-        var result = min;
-        foreach (var actor in GameState.identifiables)
+        var highest = min;
+
+        foreach (var entry in GameState.identifiables)
         {
-            var id = actor.value.actorId.Value;
-            if (id < min || id >= max)
-                continue;
-            if (id > result)
-                result = id;
+            var id = entry.value.actorId.Value;
+
+            if (id >= min && id < max && id > highest) highest = id;
         }
 
-        return result;
+        return highest;
     }
-    
-    internal void TakeOwnershipOfNearby(bool onlyUnownedSlimes = false)
+
+    internal void TakeOwnershipOfNearby(bool onlyUnownedSlimes = false, bool onlyIfNearest = false)
     {
         var boundsSize = new Vector3(600, 1250, 600);
         var ownershipBoundsSize = new Vector3(200, 1250, 200);
@@ -155,6 +224,9 @@ internal sealed partial class NetworkActorManager
                 if (!actor.TryGetNetworkComponent(out var netActor))
                     continue;
 
+                if (onlyIfNearest && !IsNearestPlayer(actor.lastPosition, null))
+                    continue;
+
                 if (onlyUnownedSlimes)
                 {
                     if (netActor.LocallyOwned)
@@ -166,17 +238,19 @@ internal sealed partial class NetworkActorManager
                     var ownerId = netActor.CurrentOwnerId;
                     var ownerExists = !string.IsNullOrEmpty(ownerId) && PlayerManager.CheckPlayerExists(ownerId);
 
-                    if (netActor.isPlort && !ownerExists)
+                    if (netActor.isPlort && !ownerExists && !string.IsNullOrEmpty(ownerId) && Main.Server.IsRunning)
                     {
                         try { Destroyer.DestroyAny(actor.GetGameObject(), "SR2MP.UnownedSlimeOwnership"); } catch { /* ignored */ }
                         continue;
                     }
 
                     if (ownerExists
-                        && netActor.OwnerRecentlyHeard
                         && PlayerObjects.TryGetValue(ownerId, out var playerObj)
                         && playerObj
                         && new Bounds(playerObj.transform.position, ownershipBoundsSize).Contains(actor.lastPosition))
+                        continue;
+
+                    if (ownerExists && !IsNearestPlayer(actor.lastPosition, null, ownerId))
                         continue;
                 }
 
@@ -184,9 +258,7 @@ internal sealed partial class NetworkActorManager
                 if (actorId.Value == 0)
                     continue;
 
-                var packet = new ActorTransferPacket { ActorId = actorId, OwnerId = LocalID };
-                ApplyOwnership(packet);
-                Main.SendToAllOrServer(packet);
+                ClaimOwnership(actorId);
             }
             catch { /* ignored */ }
         }
@@ -248,30 +320,28 @@ internal sealed partial class NetworkActorManager
                 if (newOwner == null)
                     continue;
 
-                var packet = new ActorTransferPacket { ActorId = actorId, OwnerId = newOwner };
-                ApplyOwnership(packet);
-                Main.SendToAllOrServer(packet);
+                GiveTo(actorId, newOwner);
             }
             catch { /* ignored */ }
         }
     }
 
-    public static T[] GetAllOfType<T>() where T : IdentifiableModel
+    /// <summary>
+    /// Every model in the world of the given kind
+    /// </summary>
+    public static T[] AllModelsOfType<T>() where T : IdentifiableModel
     {
-        var result = new List<T>();
+        var models = sceneContext?.GameModel?.identifiables;
 
-        var identifiables = sceneContext?.GameModel?.identifiables;
+        if (models == null) return Array.Empty<T>();
 
-        if (identifiables == null)
-            return result.ToArray();
+        var found = new List<T>();
 
-        foreach (var ident in identifiables)
+        foreach (var entry in models)
         {
-            var casted = ident.value.TryCast<T>(); 
-            if (casted != null)
-                result.Add(casted);
+            if (entry.value.TryCast<T>() is { } match) found.Add(match);
         }
-        return result.ToArray();
+        
+        return found.ToArray();
     }
-    
 }

@@ -25,7 +25,7 @@ internal sealed partial class NetworkActorManager
 
         var networkActor = actor.AddComponent<NetworkActor>();
         networkActor.LocallyOwned = true;
-        networkActor.CurrentOwnerId = LocalID;
+        Owners.Record(model.actorId.Value, LocalID, 0);
 
         Actors[model.actorId.Value] = model;
 
@@ -33,7 +33,7 @@ internal sealed partial class NetworkActorManager
         {
             ActorId = identifiableActor.GetActorId(),
             ActorType = GetPersistentID(actor.GetComponent<Identifiable>().identType),
-            SceneGroup = (byte)NetworkSceneManager.GetPersistentID(model.sceneGroup),
+            SceneGroup = (byte)NetworkSceneManager.PersistentIdOf(model.sceneGroup),
             Position = actor.transform.position,
             Rotation = actor.transform.rotation,
             SpawnType = (byte)ActorSpawnType.Actor,
@@ -46,8 +46,8 @@ internal sealed partial class NetworkActorManager
             packet.SpawnType = (byte)ActorSpawnType.Slime;
             packet.Emotions = slimeModel.Emotions;
             packet.Sleeping = slimeModel.isSleeping;
-            packet.FirstAppearance = slimeModel.firstAppearanceSaveSet;
-            packet.SecondAppearance = slimeModel.secondAppearanceSaveSet;
+            packet.PrimaryAppearance = slimeModel.firstAppearanceSaveSet;
+            packet.SecondaryAppearance = slimeModel.secondAppearanceSaveSet;
             packet.Radiancy = (byte)ActorAppearanceType.Default;
         }
 
@@ -75,50 +75,14 @@ internal sealed partial class NetworkActorManager
     internal static bool ApplyRadiancy(SlimeModel slime, ActorAppearanceType radiancy = ActorAppearanceType.Default)
     {
         if (slime == null) return false;
-        
-        var gameObj = slime.GetGameObject();
-        if (!gameObj) return false;
-        
-        var applicator = gameObj.GetComponent<SlimeAppearanceApplicator>();
-        if (!applicator) return false;
-        
-        var def = gameObj.GetComponent<Identifiable>().identType.TryCast<SlimeDefinition>();
-        if (!def) return false;
-        
-        if (radiancy == ActorAppearanceType.Default && slime.IsRadiant)
-        {
-            if (def!.RadiantBase && def.RadiantBase.AppearType == SlimeAppearance.AppearanceType.RADIANT_BASE)
-                radiancy = ActorAppearanceType.BaseRadiant;
-            else if (def.RadiantLargo0 &&
-                     def.RadiantLargo0.AppearType == SlimeAppearance.AppearanceType.RADIANT_LARGO_0)
-                radiancy = ActorAppearanceType.LargoRadiant0;
-            else if (def.RadiantLargo1 &&
-                     def.RadiantLargo1.AppearType == SlimeAppearance.AppearanceType.RADIANT_LARGO_1)
-                radiancy = ActorAppearanceType.LargoRadiant1;
-        }
-        
-        var newAppearance = radiancy switch
-        {
-            ActorAppearanceType.BaseRadiant => def!.RadiantBase,
-            ActorAppearanceType.LargoRadiant0 => def!.RadiantLargo0,
-            ActorAppearanceType.LargoRadiant1 => def!.RadiantLargo1,
-            _ => applicator.Appearance
-        };
-        
-        if (!newAppearance) return false;
-        
-        var slimeRadiant = gameObj.GetComponent<SlimeRadiant>();
-        if (slimeRadiant)
-        {
-            slimeRadiant.SetRadiant();
-            slimeRadiant.SetRadiantAppearance();
-        }
-        
-        slime.GetAmmoMetadata().Radiant = true;
-        applicator.Appearance = newAppearance;
-        applicator.ApplyAppearance();
-        applicator.HandleChosenAppearanceChanged(def, newAppearance);
-        
+
+        if (radiancy == ActorAppearanceType.Default)
+            radiancy = SlimeRadiancy.Of(slime);
+
+        if (radiancy == ActorAppearanceType.Default) return false;
+
+        SlimeRadiancy.ApplyAndEnsure(slime, radiancy);
+
         return true;
     }
     
@@ -167,48 +131,47 @@ internal sealed partial class NetworkActorManager
         sprinkle.SetMaterial((int)material);
     }
 
-    internal static void ApplyOwnership(ActorTransferPacket packet)
+    /// <summary>
+    /// Adopts a stray actor & updates the ownership
+    /// </summary>
+    internal static void Adopt(long actorId)
     {
-        if (!ActorManager.Actors.TryGetValue(packet.ActorId.Value, out var actor))
+        if (!ActorManager.Actors.TryGetValue(actorId, out var actor) || !actor.TryGetNetworkComponent(out var networked))
             return;
 
-        if (!actor.TryGetNetworkComponent(out var component))
-            return;
-        
-        component.CurrentOwnerId = packet.OwnerId;
-
-        var locallyOwned = packet.OwnerId == LocalID;
+        var locallyOwned = Owners.OwnerOf(actorId) == LocalID;
 
         if (!locallyOwned)
-        {
-            try
-            {
-                var player = SceneContext.Instance.Player;
-                var gameObject = actor.GetGameObject();
+            DropFromVacuum(actor);
 
-                if (player && gameObject)
-                {
-                    var vacItem = player.GetComponent<PlayerItemController>()._vacuumItem;
-
-                    if (vacItem && vacItem._held == gameObject)
-                    {
-                        vacItem.LockJoint.connectedBody = null;
-                        vacItem._held = null;
-                        vacItem.SetHeldRad(0f);
-                        vacItem._vacMode = VacuumItem.VacMode.NONE;
-                        gameObject.GetComponent<Vacuumable>().Release();
-                    }
-                }
-            }
-            catch (Exception exception)
-            {
-                SrLogger.LogDebug($"Failed to release actor from vacuum on ownership change: {exception.Message}");
-            }
-        }
-
-        component.LocallyOwned = locallyOwned;
+        networked.LocallyOwned = locallyOwned;
     }
-    
+
+    private static void DropFromVacuum(IdentifiableModel actor)
+    {
+        try
+        {
+            var player = SceneContext.Instance.Player;
+            var gameObject = actor.GetGameObject();
+
+            if (!player || !gameObject) return;
+
+            var vacItem = player.GetComponent<PlayerItemController>()._vacuumItem;
+
+            if (!vacItem || vacItem._held != gameObject) return;
+
+            vacItem.LockJoint.connectedBody = null;
+            vacItem._held = null;
+            vacItem.SetHeldRad(0f);
+            vacItem._vacMode = VacuumItem.VacMode.NONE;
+            gameObject.GetComponent<Vacuumable>().Release();
+        }
+        catch (Exception exception)
+        {
+            SrLogger.LogDebug($"Failed to release actor from vacuum on ownership change: {exception.Message}");
+        }
+    }
+
     private static bool FreeActorIdForGadget(ActorId actorId, IdentifiableType incomingType)
     {
         try
