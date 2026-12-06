@@ -32,6 +32,14 @@ internal sealed class ActorsLoadHandler : BasePacketHandler<InitialActorsPacket>
         }
     }
 
+    /// <summary>
+    /// Removes all actors
+    /// </summary>
+    internal static void ClearOwnActors()
+    {
+        if (IsSaveLoaded()) DestroyExistingActors(cacheGadgets: false);
+    }
+
     private static IEnumerator SpawnWhenReady(InitialActorsPacket packet)
     {
         var waited = 0f;
@@ -53,7 +61,7 @@ internal sealed class ActorsLoadHandler : BasePacketHandler<InitialActorsPacket>
         var destroyedSomething = false;
         try
         {
-            destroyedSomething = DestroyExistingActors();
+            destroyedSomething = DestroyExistingActors(cacheGadgets: true);
         }
         catch (Exception ex)
         {
@@ -77,11 +85,11 @@ internal sealed class ActorsLoadHandler : BasePacketHandler<InitialActorsPacket>
         }
     }
 
-    private static bool DestroyExistingActors()
+    private static bool DestroyExistingActors(bool cacheGadgets)
     {
         ActorManager.Actors.Clear();
 
-        NetworkGadgetManager.CacheTeleporterStates();
+        if (cacheGadgets) NetworkGadgetManager.CacheTeleporterStates();
 
         var leftovers = new CppCollections.Dictionary<ActorId, IdentifiableModel>(
             GameState.identifiables.Cast<CppCollections.IDictionary<ActorId, IdentifiableModel>>());
@@ -93,7 +101,7 @@ internal sealed class ActorsLoadHandler : BasePacketHandler<InitialActorsPacket>
         {
             foreach (var (id, value) in leftovers)
             {
-                if (value.ident.IsPlayer)
+                if (value.ident.IsPlayer || (!cacheGadgets && value.ident.IsGadget()))
                     continue;
 
                 if (value.ident.IsGadget())

@@ -2,9 +2,11 @@ using System.Net;
 using Il2CppMonomiPark.SlimeRancher.Economy;
 using SR2MP.Api;
 using SR2MP.Components.Player;
+using SR2MP.Handlers.Actor;
 using SR2MP.Packets.Internal;
 using SR2MP.Packets.Player;
 using SR2MP.Packets.Utils;
+using SR2MP.Shared.Managers;
 using SR2MP.Shared.Session;
 
 namespace SR2MP.Handlers.Internal;
@@ -16,6 +18,8 @@ internal sealed class ConnectionApproveHandler : BasePacketHandler<ConnectionApp
     {
         if (packet.InitialJoin)
         {
+            LeaveOwnThingsBehind();
+
             var joinPacket = new PlayerJoinPacket
             {
                 Type = PacketType.PlayerJoin,
@@ -52,6 +56,22 @@ internal sealed class ConnectionApproveHandler : BasePacketHandler<ConnectionApp
         ApiHandlers.RefreshPacketMapping();
 
         return false;
+    }
+
+    private static void LeaveOwnThingsBehind()
+    {
+        try
+        {
+            PlayerStateManager.EmptyInventory();
+
+            NetworkGardenManager.OnJoined();
+
+            ActorsLoadHandler.ClearOwnActors();
+        }
+        catch (Exception ex)
+        {
+            SrLogger.LogError($"Could not clear out the client's own world: {ex}");
+        }
     }
 
     private static void AddPlayerObject(string id, string name)

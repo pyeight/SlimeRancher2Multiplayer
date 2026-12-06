@@ -174,6 +174,31 @@ internal static partial class PlayerStateManager
         }
     }
 
+    /// <summary>
+    /// Empties the inventory
+    /// </summary>
+    internal static void EmptyInventory()
+    {
+        var ammo = SceneContext.Instance?.PlayerState?.Ammo;
+
+        if (ammo?.Slots == null) return;
+
+        HandlingPacket = true;
+
+        try
+        {
+            for (var i = 0; i < ammo.Slots.Count; i++)
+            {
+                if (InventoryEUtil.GetIsSlotUnlocked(i))
+                    InventoryEUtil.ClearSlot(i);
+            }
+        }
+        finally
+        {
+            HandlingPacket = false;
+        }
+    }
+
     private static void ApplyInventory(List<NetworkPlayerSlot> slots, int selected)
     {
         var ammo = SceneContext.Instance.PlayerState.Ammo;
