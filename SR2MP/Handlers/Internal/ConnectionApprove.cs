@@ -2,6 +2,7 @@ using System.Net;
 using Il2CppMonomiPark.SlimeRancher.Economy;
 using SR2MP.Api;
 using SR2MP.Components.Player;
+using SR2MP.Components.UI;
 using SR2MP.Handlers.Actor;
 using SR2MP.Packets.Internal;
 using SR2MP.Packets.Player;
@@ -33,6 +34,10 @@ internal sealed class ConnectionApproveHandler : BasePacketHandler<ConnectionApp
             Main.Client.NotifyConnected();
 
             SrLogger.LogMessage($"Connection acknowledged by server! (PlayerId: {packet.PlayerId})");
+            ChatOverlay.Instance.RegisterSystemMessage(
+                "You joined the world!",
+                $"SYSTEM_JOIN_HOST_{packet.PlayerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+                ChatOverlay.SystemMessageConnect);
 
             CheatsEnabled = packet.AllowCheats;
 
