@@ -11,6 +11,9 @@ internal sealed class NetworkTime : MonoBehaviour
 {
     private TimeDirector timeDirector;
     private float sendTimer;
+    private double lastTime;
+
+    private static int epoch;
 
     [UsedImplicitly]
     public void Awake() => timeDirector = GetComponent<TimeDirector>();
@@ -19,6 +22,16 @@ internal sealed class NetworkTime : MonoBehaviour
     {
         sendTimer += UnityEngine.Time.deltaTime;
 
+        var now = timeDirector._worldModel.worldTime;
+
+        if (now < lastTime - 1d)
+        {
+            epoch++;
+            sendTimer = Timers.TimeSyncTimer;
+        }
+
+        lastTime = now;
+
         if (sendTimer < Timers.TimeSyncTimer)
             return;
 
@@ -26,7 +39,8 @@ internal sealed class NetworkTime : MonoBehaviour
 
         var packet = new WorldTimePacket
         {
-            Time = timeDirector._worldModel.worldTime
+            Time = now,
+            Epoch = epoch
         };
 
         Main.Server.SendToAll(packet);

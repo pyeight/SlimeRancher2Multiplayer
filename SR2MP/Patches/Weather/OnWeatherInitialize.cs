@@ -6,19 +6,21 @@ namespace SR2MP.Patches.Weather;
 [HarmonyPatch(typeof(SceneContext), nameof(SceneContext.Start))]
 internal static class OnWeatherInitialize
 {
-    private static bool injectedToServer;
+    private static bool waitingForServer;
 
     public static void Postfix(SceneContext __instance)
     {
-        // This is temporary until we have a proper GUI (we should not host in the menu)
         if (Main.Server.IsRunning)
         {
-            __instance.gameObject.AddComponent<NetworkWeather>();
+            __instance.gameObject.GetOrAddComponent<NetworkWeather>();
+            return;
         }
-        else if (!injectedToServer)
-        {
-            Main.Server.OnServerStarted += () => SceneContext.Instance.AddComponent<NetworkWeather>();
-            injectedToServer = true;
-        }
+
+        if (waitingForServer) return;
+
+        waitingForServer = true;
+        Main.Server.OnServerStarted += AddWeatherWhenReady;
     }
+
+    private static void AddWeatherWhenReady() => SceneContext.Instance.AddComponent<NetworkWeather>();
 }

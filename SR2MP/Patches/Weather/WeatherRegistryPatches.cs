@@ -5,94 +5,105 @@ using SR2MP.Server.Managers;
 
 namespace SR2MP.Patches.Weather;
 
-[HarmonyPatch(typeof(WeatherRegistry))]
 internal static class WeatherRegistryPatches
 {
-    [HarmonyPatch(nameof(WeatherRegistry.Update)), HarmonyPrefix]
-    public static bool UpdatePrefix() => !Main.Client.IsConnected || Main.Server.IsRunning;
-
-    [HarmonyPatch(nameof(WeatherRegistry.RunPatternState)), HarmonyPrefix]
-    public static bool RunPatternStatePrefix()
+    [HarmonyPatch(declaringType: typeof(WeatherRegistry), methodName: nameof(WeatherRegistry.Update))]
+    internal static class Update
     {
-        WeatherUpdateHelper.EnsureLookupInitialized();
-        return !Main.Client.IsConnected || Main.Server.IsRunning || HandlingPacket;
+        public static bool Prefix() => !Main.Client.IsConnected || Main.Server.IsRunning;
     }
 
-    [HarmonyPatch(nameof(WeatherRegistry.RunPatternState)), HarmonyPostfix]
-    public static void RunPatternStatePostfix()
+    [HarmonyPatch(declaringType: typeof(WeatherRegistry), methodName: nameof(WeatherRegistry.RunPatternState))]
+    internal static class RunPatternState
     {
-        if (Main.Server.IsRunning && !HandlingPacket)
+        public static bool Prefix()
         {
-            WeatherUpdateHelper.SendWeatherUpdate();
+            WeatherUpdateHelper.EnsureLookupInitialized();
+            return !Main.Client.IsConnected || Main.Server.IsRunning || HandlingPacket;
         }
-    }
 
-    [HarmonyPatch(nameof(WeatherRegistry.StopPatternState)), HarmonyPrefix]
-    public static bool StopPatternStatePrefix(WeatherRegistry __instance, ZoneDefinition zone)
-    {
-        WeatherUpdateHelper.EnsureLookupInitialized();
-
-        if (!zone)
-            return false;
-
-        return !Main.Client.IsConnected || Main.Server.IsRunning || HandlingPacket;
-    }
-
-    [HarmonyPatch(nameof(WeatherRegistry.StopPatternState)), HarmonyPostfix]
-    public static void StopPatternStatePostfix()
-    {
-        if (Main.Server.IsRunning && !HandlingPacket)
+        public static void Postfix()
         {
-            WeatherUpdateHelper.SendWeatherUpdate();
-        }
-    }
-
-    [HarmonyPatch(nameof(WeatherRegistry.CalculateZoneMapData)), HarmonyPostfix]
-    public static void CalculateZoneMapDataPostfix(WeatherRegistry __instance, ZoneMapData zoneMapData, CppCollections.List<ZoneWeatherMapData> mapData)
-    {
-        if (mapData == null)
-            return;
-
-        if (mapData.Count > 0)
-            return;
-
-        var zoneDef = zoneMapData.WeatherZone != null ? zoneMapData.WeatherZone : zoneMapData.PrimaryZone;
-        if (zoneDef == null)
-            return;
-
-        if (!__instance._zones.TryGetValue(zoneDef, out var zoneWeatherData))
-            return;
-
-        var forecastList = zoneWeatherData.Forecast;
-        if (forecastList == null)
-            return;
-
-        foreach (var forecast in forecastList)
-        {
-            if (forecast.Pattern == null || forecast.Pattern.Metadata == null)
-                continue;
-            
-            var present = false;
-            foreach (var existing in mapData)
+            if (Main.Server.IsRunning && !HandlingPacket)
             {
-                if (existing.Metadata != forecast.Pattern.Metadata)
+                WeatherUpdateHelper.PublishWeather();
+            }
+        }
+    }
+
+    [HarmonyPatch(declaringType: typeof(WeatherRegistry), methodName: nameof(WeatherRegistry.StopPatternState))]
+    internal static class StopPatternState
+    {
+        public static bool Prefix(WeatherRegistry __instance, ZoneDefinition zone)
+        {
+            WeatherUpdateHelper.EnsureLookupInitialized();
+
+            var zoneIsGone = zone is null || !zone;
+            var mayChange = !Main.Client.IsConnected || Main.Server.IsRunning || HandlingPacket;
+
+            return !zoneIsGone && mayChange;
+        }
+
+        public static void Postfix()
+        {
+            if (Main.Server.IsRunning && !HandlingPacket)
+            {
+                WeatherUpdateHelper.PublishWeather();
+            }
+        }
+    }
+
+    [HarmonyPatch(declaringType: typeof(WeatherRegistry), methodName: nameof(WeatherRegistry.CalculateZoneMapData))]
+    internal static class CalculateZoneMapData
+    {
+        public static void Postfix(WeatherRegistry __instance, ZoneMapData zoneMapData, CppCollections.List<ZoneWeatherMapData> mapData)
+        {
+            var isGuest = Main.Client.IsConnected && !Main.Server.IsRunning;
+
+            if (!isGuest || mapData == null || mapData.Count > 0)
+                return;
+
+            var zoneDef = zoneMapData.WeatherZone;
+            if (zoneDef == null)
+                return;
+
+            if (!__instance._zones.TryGetValue(zoneDef, out var zoneWeatherData))
+                return;
+
+            var forecastList = zoneWeatherData.Forecast;
+            if (forecastList == null)
+                return;
+
+            foreach (var forecast in forecastList)
+            {
+                if (!forecast.Started || forecast.Pattern == null || forecast.Pattern.Metadata == null)
                     continue;
 
-                present = true;
-                break;
+                if (zoneMapData.ExcludedWeatherPatterns != null && zoneMapData.ExcludedWeatherPatterns.Contains(forecast.Pattern))
+                    continue;
+
+                var present = false;
+                foreach (var existing in mapData)
+                {
+                    if (existing.Metadata != forecast.Pattern.Metadata)
+                        continue;
+
+                    present = true;
+                    break;
+                }
+
+                if (present)
+                    continue;
+
+                var mapDataEntry = new ZoneWeatherMapData();
+
+                mapDataEntry.Metadata = forecast.Pattern.Metadata;
+
+                var stateDef = forecast.State.TryCast<WeatherStateDefinition>();
+                mapDataEntry.MapTier = stateDef != null ? stateDef.MapTier : forecast.State.GetMapTier();
+
+                mapData.Add(mapDataEntry);
             }
-
-            if (present)
-                continue;
-
-            var mapDataEntry = new ZoneWeatherMapData();
-            
-            mapDataEntry.Metadata = forecast.Pattern.Metadata;
-
-            var stateDef = forecast.State.TryCast<WeatherStateDefinition>();
-            mapDataEntry.MapTier = stateDef != null ? stateDef.MapTier : forecast.State.GetMapTier();
-
-            mapData.Add(mapDataEntry);
         }
     }
 }

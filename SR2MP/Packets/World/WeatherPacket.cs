@@ -19,7 +19,7 @@ internal sealed class WeatherPacket : IPacket
         {
             w.WriteList(zone.WeatherForecasts, (fw, forecast) =>
             {
-                var id = NetworkWeatherManager.GetPersistentID(forecast.State);
+                var id = NetworkWeatherManager.PersistentIdOf(forecast.State);
                 if (id == 0)
                     SrLogger.LogWarning($"WeatherForecast: GetPersistentID returned 0 for state {forecast.State?.name}");
                 fw.WritePackedInt(id);
@@ -55,7 +55,7 @@ internal sealed class WeatherPacket : IPacket
                 WeatherForecasts = new List<WeatherForecast>(),
                 WindSpeed = zone.Value.Parameters.WindDirection
             };
-            
+
             foreach (var forecast in zone.Value.Forecast)
             {
                 if (!forecast.Started)
@@ -104,7 +104,7 @@ internal sealed class WeatherForecast : INetObject
 
     public void Serialise(PacketWriter writer)
     {
-        writer.WritePackedInt(NetworkWeatherManager.GetPersistentID(State));
+        writer.WritePackedInt(NetworkWeatherManager.PersistentIdOf(State));
         writer.WriteBool(WeatherStarted);
         writer.WriteDouble(StartTime);
         writer.WriteDouble(EndTime);

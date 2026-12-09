@@ -4,21 +4,23 @@ using SR2MP.Server.Managers;
 
 namespace SR2MP.Patches.Weather;
 
-[HarmonyPatch(typeof(WeatherDirector), nameof(WeatherDirector.StopState))]
-[HarmonyPatch(typeof(WeatherDirector), nameof(WeatherDirector.RunState))]
+[HarmonyPatch(declaringType: typeof(WeatherDirector), methodName: nameof(WeatherDirector.StopState))]
+[HarmonyPatch(declaringType: typeof(WeatherDirector), methodName: nameof(WeatherDirector.RunState))]
 internal static class WeatherDirectorStatePatches
 {
     public static bool Prefix()
     {
         WeatherUpdateHelper.EnsureLookupInitialized();
-        return !Main.Client.IsConnected || Main.Server.IsRunning || HandlingPacket;
+
+        var isGuest = Main.Client.IsConnected && !Main.Server.IsRunning;
+
+        return !isGuest || HandlingPacket;
     }
 
     public static void Postfix()
     {
-        if (Main.Server.IsRunning && !HandlingPacket)
-        {
-            WeatherUpdateHelper.SendWeatherUpdate();
-        }
+        var hostChangedIt = Main.Server.IsRunning && !HandlingPacket;
+
+        if (hostChangedIt) WeatherUpdateHelper.PublishWeather();
     }
 }

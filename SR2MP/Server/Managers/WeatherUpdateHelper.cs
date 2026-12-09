@@ -8,6 +8,7 @@ namespace SR2MP.Server.Managers;
 internal static class WeatherUpdateHelper
 {
     private static bool lookupInitialized;
+    private static int lookupAttempts;
     private static readonly Dictionary<string, WeatherPatternDefinition> WeatherPatternsFromStateNames = new();
     private static readonly Dictionary<ZoneDefinition, Dictionary<string, WeatherPatternDefinition>> WeatherPatternsByZone = new();
 
@@ -18,6 +19,8 @@ internal static class WeatherUpdateHelper
             SrLogger.LogError("WeatherRegistry is null in InitializeWeatherPatternLookup");
             return;
         }
+
+        var skipped = false;
 
         try
         {
@@ -32,9 +35,10 @@ internal static class WeatherUpdateHelper
 
             foreach (var config in registry.ZoneConfigList)
             {
-                if (!config || !config.Zone || config.Patterns == null)
+                if (!config || !config.Zone || config.Patterns is null)
                 {
                     SrLogger.LogPacketSize("Skipping null weather config or patterns");
+                    skipped = true;
                     continue;
                 }
 
@@ -42,15 +46,32 @@ internal static class WeatherUpdateHelper
 
                 foreach (var pattern in config.Patterns)
                 {
-                    if (!pattern || pattern._stateList == null)
+                    if (!pattern)
                     {
-                        SrLogger.LogPacketSize($"Skipping null pattern or state list in zone {config.Zone.name}");
+                        SrLogger.LogPacketSize($"Skipping a null pattern in zone {config.Zone.name}");
+                        skipped = true;
+                        continue;
+                    }
+
+                    var asked = pattern.DEBUG_GetAllStates();
+
+                    if (pattern._stateList is null && asked != null)
+                    {
+                        var steps = asked.GetEnumerator().Cast<Il2CppSystem.Collections.IEnumerator>();
+
+                        while (steps.MoveNext()) { }
+                    }
+
+                    if (pattern._stateList is null)
+                    {
+                        SrLogger.LogPacketSize($"Skipping a pattern with no states in zone {config.Zone.name}");
+                        skipped = true;
                         continue;
                     }
 
                     foreach (var state in pattern._stateList)
                     {
-                        if (!state || string.IsNullOrEmpty(state.name))
+                        if (!state || state.name is not { Length: > 0 })
                         {
                             SrLogger.LogPacketSize($"Skipping null state or state name in pattern {pattern.name}");
                             continue;
@@ -64,8 +85,8 @@ internal static class WeatherUpdateHelper
                 WeatherPatternsByZone[config.Zone] = zonePatternMap;
             }
 
-            lookupInitialized = true;
-            SrLogger.LogPacketSize($"Weather pattern lookup initialized with {WeatherPatternsFromStateNames.Count} states");
+            lookupInitialized = !skipped || ++lookupAttempts >= 3;
+            SrLogger.LogPacketSize($"Weather pattern lookup built with {WeatherPatternsFromStateNames.Count} states (initialized: {lookupInitialized})");
         }
         catch (Exception ex)
         {
@@ -81,15 +102,15 @@ internal static class WeatherUpdateHelper
 
         try
         {
-            var registry = SceneContext.Instance.WeatherRegistry;
+            var weather = SceneContext.Instance.WeatherRegistry;
 
-            if (!registry)
+            if (!weather)
             {
                 SrLogger.LogError("Could not find WeatherRegistry in scene");
                 return;
             }
 
-            CreateWeatherPatternLookup(registry);
+            CreateWeatherPatternLookup(weather);
         }
         catch (Exception ex)
         {
@@ -144,33 +165,33 @@ internal static class WeatherUpdateHelper
         return null!;
     }
 
-    public static void SendWeatherUpdate()
+    public static void PublishWeather()
     {
         if (!Main.Server.IsRunning)
             return;
 
         try
         {
-            var weatherRegistry = SceneContext.Instance.WeatherRegistry;
+            var currentRegistry = SceneContext.Instance.WeatherRegistry;
 
-            if (!weatherRegistry)
+            if (!currentRegistry)
             {
                 SrLogger.LogError("Could not find WeatherRegistry!");
                 return;
             }
 
-            if (weatherRegistry._model == null)
+            if (currentRegistry._model == null)
             {
                 SrLogger.LogError("Could not find WeatherRegistry._model!");
                 return;
             }
 
-            var packet = WeatherPacket.CreateFromModel(weatherRegistry._model, PacketType.WeatherUpdate);
+            var packet = WeatherPacket.CreateFromModel(currentRegistry._model, PacketType.WeatherUpdate);
             Main.Server.SendToAll(packet);
         }
         catch (Exception ex)
         {
-            SrLogger.LogError($"Error in SendWeatherUpdate: {ex}");
+            SrLogger.LogError($"Error in PublishWeather: {ex}");
         }
     }
 }

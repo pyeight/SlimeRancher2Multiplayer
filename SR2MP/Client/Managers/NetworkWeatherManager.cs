@@ -12,17 +12,7 @@ internal static class NetworkWeatherManager
     public static WeatherRegistry Registry => SceneContext.Instance.WeatherRegistry;
 
     public static WeatherDirector Director
-    {
-        get
-        {
-            if (!director)
-            {
-                director = Resources.FindObjectsOfTypeAll<WeatherDirector>().FirstOrDefault()!;
-            }
-
-            return director;
-        }
-    }
+        => director ? director : director = Resources.FindObjectsOfTypeAll<WeatherDirector>().FirstOrDefault()!;
 
     public static LightningStrike Lightning
     {
@@ -37,17 +27,20 @@ internal static class NetworkWeatherManager
         }
     }
 
+    private static WeatherDirector? director;
     private static LightningStrike lightning;
-    private static WeatherDirector director;
 
     public static readonly Dictionary<int, WeatherStateDefinition> WeatherStates = new();
 
     private static void Initialize()
     {
-        var refer = GameContext.Instance.AutoSaveDirector._saveReferenceTranslation;
-        foreach (var state in refer._weatherStateTranslation.RawLookupDictionary)
+        var translation = GameContext.Instance.AutoSaveDirector._saveReferenceTranslation;
+
+        foreach (var entry in translation._weatherStateTranslation.RawLookupDictionary)
         {
-            WeatherStates.Add(refer.GetPersistenceId(state.value), state.value.TryCast<WeatherStateDefinition>()!);
+            var definition = entry.value.TryCast<WeatherStateDefinition>()!;
+
+            WeatherStates.Add(translation.GetPersistenceId(entry.value), definition);
         }
     }
 
@@ -57,9 +50,12 @@ internal static class NetworkWeatherManager
             Initialize();
     }
 
-    public static int GetPersistentID(WeatherStateDefinition state)
-        => GameContext.Instance.AutoSaveDirector._saveReferenceTranslation
-            .GetPersistenceId(state.Cast<IWeatherState>());
+    public static int PersistentIdOf(WeatherStateDefinition state)
+    {
+        var translation = GameContext.Instance.AutoSaveDirector._saveReferenceTranslation;
+
+        return translation.GetPersistenceId(state.Cast<IWeatherState>());
+    }
 
     internal static void Apply(WeatherPacket packet, bool immediate)
     {
@@ -141,6 +137,9 @@ internal static class NetworkWeatherManager
                         StartTime = forecast.StartTime,
                         EndTime = forecast.EndTime
                     });
+                    
+                    if (forecast.WeatherStarted && pattern != null && Registry.GetWeatherPatternInstance(zoneKey, pattern) == null)
+                        Registry.InstantiateWeatherPattern(zoneKey, pattern);
                 }
             }
 
