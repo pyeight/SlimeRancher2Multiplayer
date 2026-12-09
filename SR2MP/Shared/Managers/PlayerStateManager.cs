@@ -37,6 +37,7 @@ internal static partial class PlayerStateManager
             packet.Health = state._model.currHealth;
             packet.Energy = state._model.CurrentEnergy;
             packet.SelectedSlot = state.Ammo?._selectedAmmoIdx ?? 0;
+            packet.UnlockedSlots = CaptureUnlockedSlots();
             packet.Inventory = CaptureInventory();
             packet.VacPalette = NetworkPaletteManager.LocalVacPaletteId();
 
@@ -68,6 +69,33 @@ internal static partial class PlayerStateManager
         }
 
         return packet;
+    }
+
+    /// <summary>
+    /// Changes whenever something in the local vacpack does
+    /// </summary>
+    internal static string InventorySignature()
+    {
+        var text = new System.Text.StringBuilder().Append(CaptureUnlockedSlots());
+
+        foreach (var slot in CaptureInventory())
+            text.Append('|').Append(slot.SlotIndex).Append(':').Append(slot.Identifiable).Append('x').Append(slot.Count).Append(slot.Radiant ? 'r' : ' ');
+
+        return text.ToString();
+    }
+
+    private static int CaptureUnlockedSlots()
+    {
+        var ammo = SceneContext.Instance?.PlayerState?.Ammo;
+        var mask = 0;
+
+        if (ammo?.Slots == null) return mask;
+
+        for (var i = 0; i < ammo.Slots.Count; i++)
+            if (InventoryEUtil.GetIsSlotUnlocked(i))
+                mask |= 1 << i;
+
+        return mask;
     }
 
     private static List<NetworkPlayerSlot> CaptureInventory()
@@ -131,7 +159,7 @@ internal static partial class PlayerStateManager
 
         try
         {
-            ApplyInventory(packet.Inventory, packet.SelectedSlot);
+            ApplyInventory(packet.Inventory, packet.InventoryOnly ? -1 : packet.SelectedSlot);
 
             if (packet.InventoryOnly) return;
 
@@ -311,7 +339,18 @@ internal static partial class PlayerStateManager
 
         try
         {
-            Main.Server.SendToClient(ToPacket(playerId, stored), endPoint);
+            var packet = ToPacket(playerId, stored);
+            var lost = stored.Inventory.Count - packet.Inventory.Count;
+
+            Main.Server.SendToClient(packet, endPoint);
+
+            var lines = new List<string> { "Welcome back, your last state in this world was restored" };
+
+            if (lost > 0)
+                lines.Add($"{lost} vacpack slot(s) held things this world no longer has and could not be restored");
+
+            Tell(playerId, endPoint, lines);
+            SendChanges(playerId, stored, endPoint, true);
 
             SrLogger.LogMessage($"Sent the stored state of {playerId} back to them");
         }
@@ -329,6 +368,7 @@ internal static partial class PlayerStateManager
         if (string.IsNullOrEmpty(packet.PlayerId) || packet.Restore || packet.PlayerId == LocalID) return;
 
         var stored = Entry(packet.PlayerId);
+        var before = Describe(stored);
 
         stored.LastSeen = DateTime.UtcNow.Ticks;
 
@@ -339,8 +379,12 @@ internal static partial class PlayerStateManager
         stored.Health = packet.Health;
         stored.Energy = packet.Energy;
         stored.SelectedSlot = packet.SelectedSlot;
+        stored.UnlockedSlots = packet.UnlockedSlots;
         stored.VacPalette = packet.VacPalette;
         stored.Inventory = ToStored(packet.Inventory);
+
+        if (before != Describe(stored))
+            Components.UI.Native.MultiplayerMenu.InventoriesChanged();
 
         stored.HasPosition = packet.HasPosition;
 
@@ -361,6 +405,9 @@ internal static partial class PlayerStateManager
         if (packet.HasComponents)
             stored.Components = packet.Components.Select(x => new StoredComponent { ReferenceId = x.Key, Count = x.Value }).ToList();
     }
+
+    private static string Describe(PlayerData stored)
+        => stored.UnlockedSlots + string.Join('|', stored.Inventory.Select(slot => $"{slot.SlotIndex}:{slot.ReferenceId}x{slot.Count}{slot.Radiant}"));
 
     private static PlayerStatePacket ToPacket(string playerId, PlayerData stored)
     {

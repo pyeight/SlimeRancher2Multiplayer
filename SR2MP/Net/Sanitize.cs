@@ -39,6 +39,17 @@ internal static class Sanitize
     }
 
     /// <summary>
+    /// A player's name with no markup
+    /// </summary>
+    internal static string PlainName(string? name, string fallback = "Player")
+    {
+        var clean = Name(name, fallback);
+        var match = Coloured.Match(clean);
+
+        return match.Success ? match.Groups[2].Value : clean;
+    }
+
+    /// <summary>
     /// A line of chat: plain text, no markup at all, cut to length
     /// </summary>
     internal static string Chat(string? line) => Plain(line ?? string.Empty, ChatLength);

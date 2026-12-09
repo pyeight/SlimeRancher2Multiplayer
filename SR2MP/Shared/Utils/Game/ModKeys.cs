@@ -27,14 +27,14 @@ internal static class ModKeys
 
         published = true;
 
-        StarlightKeybindManager.Register(ChatOpenId, "Write in the chat", LKey.Return, () => { }, Owner);
+        StarlightKeybindManager.Register(ChatOpenId, "Enter the chat", LKey.Return, () => { }, Owner);
 
-        StarlightKeybindManager.Register(ChatToggleId, "Show or hide the chat", LKey.F5,
+        StarlightKeybindManager.Register(ChatToggleId, "Toggle the chat", LKey.F5,
             () => { if (ChatOverlay.Instance && !ChatOverlay.IsTyping) ChatOverlay.Instance.Toggle(); }, Owner);
 
         StarlightKeybindManager.Register(PushToTalkId, "Push to talk", LKey.V, () => { }, Owner);
 
-        StarlightKeybindManager.Register(SelfMuteId, "Mute my microphone", LKey.N,
+        StarlightKeybindManager.Register(SelfMuteId, "Mute microphone", LKey.N,
             () => { if (!ChatOverlay.IsTyping) VoiceSettings.ToggleSelfMute(); }, Owner);
     }
 

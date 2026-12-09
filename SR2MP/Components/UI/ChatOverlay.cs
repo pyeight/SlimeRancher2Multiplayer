@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using Il2CppInterop.Runtime.Attributes;
-using SR2MP.Components.UI.Native;
 using SR2MP.Packets;
 using SR2MP.Shared.Utils;
 using Starlight.Enums;
@@ -80,9 +79,9 @@ internal sealed class ChatOverlay : MonoBehaviour
 
     private static bool InWorld => ContextShortcuts.inGame;
 
-    private static bool AMenuIsOpen => MenuEUtil.isAnyMenuOpen || MenuEUtil.isAnyPopUpOpen;
+    internal static bool AMenuIsOpen => MenuEUtil.isAnyMenuOpen || MenuEUtil.isAnyPopUpOpen;
 
-    private static bool GamePaused
+    internal static bool GamePaused
     {
         get
         {
@@ -144,8 +143,6 @@ internal sealed class ChatOverlay : MonoBehaviour
         wasInWorld = inWorld;
 
         if (!inWorld) return;
-
-        MultiplayerMenuButtons.DecorateVisibleEntries();
 
         if (typing && Blocked) StopTyping(false);
 
@@ -333,6 +330,13 @@ internal sealed class ChatOverlay : MonoBehaviour
             y -= height;
 
             if (y < inner.y) break;
+
+            var plain = System.Text.RegularExpressions.Regex.Replace(lines[i].Text, "<color=[^>]*>|</color>", string.Empty);
+            var before = GUI.contentColor;
+
+            GUI.contentColor = Color.black;
+            GUI.Label(new Rect(inner.x + 1f, y + 1f, inner.width, height), plain);
+            GUI.contentColor = before;
 
             GUI.Label(new Rect(inner.x, y, inner.width, height), lines[i].Text);
         }

@@ -30,6 +30,9 @@ internal sealed class PlayerStatePacket : IPacket
     public float Health;
     public float Energy;
     public int SelectedSlot;
+
+    public int UnlockedSlots;
+
     public List<NetworkPlayerSlot> Inventory = new();
 
     public Vector3 Position;
@@ -59,6 +62,7 @@ internal sealed class PlayerStatePacket : IPacket
         writer.WriteFloat(Health);
         writer.WriteFloat(Energy);
         writer.WritePackedInt(SelectedSlot);
+        writer.WritePackedInt(UnlockedSlots);
         writer.WriteList(Inventory, PacketWriterDels.NetObject<NetworkPlayerSlot>.Writer);
 
         writer.WriteString(VacPalette);
@@ -85,6 +89,7 @@ internal sealed class PlayerStatePacket : IPacket
         Health = reader.ReadFloat();
         Energy = reader.ReadFloat();
         SelectedSlot = reader.ReadPackedInt();
+        UnlockedSlots = reader.ReadPackedInt();
         Inventory = reader.ReadList(PacketReaderDels.NetObject<NetworkPlayerSlot>.Reader)!;
 
         VacPalette = reader.ReadString() ?? string.Empty;

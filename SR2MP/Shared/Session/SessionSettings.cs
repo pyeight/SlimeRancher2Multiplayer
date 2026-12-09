@@ -83,8 +83,8 @@ internal static class SessionSettings
 
         if (cheatsChanged)
             Announce(allowCheats
-                ? $"{who} turned cheats on for everyone"
-                : $"{who} turned cheats off for everyone");
+                ? $"{who} enabled cheats for everyone"
+                : $"{who} disabled cheats for everyone");
 
         if (voiceChanged)
             Announce(voiceProximity

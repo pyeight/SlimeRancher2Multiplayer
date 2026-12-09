@@ -25,6 +25,12 @@ internal sealed class PlayerData : SubSave
 
     [StoreInSave] public List<StoredInventorySlot> Inventory = new();
     [StoreInSave] public int SelectedSlot;
+    [StoreInSave] public int UnlockedSlots;
+
+    [StoreInSave] public bool HostEdited;
+    [StoreInSave] public List<StoredInventorySlot> BeforeHostEdit = new();
+    [StoreInSave] public List<StoredInventorySlot> AfterHostEdit = new();
+    [StoreInSave] public int DroppedByHost;
 
     [StoreInSave] public float Health;
     [StoreInSave] public float Energy;

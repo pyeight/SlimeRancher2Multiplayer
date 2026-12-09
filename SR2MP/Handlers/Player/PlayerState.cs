@@ -30,7 +30,8 @@ internal sealed class ClientPlayerStateHandler : BasePacketHandler<PlayerStatePa
         {
             PlayerStateManager.Apply(packet);
 
-            SrLogger.LogMessage($"Restored your last saved state in this world ({packet.Inventory.Count} vacpack slot(s)).");
+            if (!packet.InventoryOnly)
+                SrLogger.LogMessage($"Restored your last saved state in this world ({packet.Inventory.Count} vacpack slot(s)).");
         });
 
         return false;
