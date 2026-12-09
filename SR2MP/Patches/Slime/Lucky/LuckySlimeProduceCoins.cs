@@ -1,5 +1,6 @@
 ﻿using HarmonyLib;
 using SR2MP.Components.Actor;
+using SR2MP.Shared.Managers;
 
 namespace SR2MP.Patches.Slime.Lucky;
 
@@ -16,5 +17,17 @@ internal static class LuckySlimeProduceCoins
             return false;
 
         return true;
+    }
+}
+
+[HarmonyPatch(typeof(Il2Cpp.LuckySlimeProduceCoins), nameof(Il2Cpp.LuckySlimeProduceCoins.ProcessCollisionEnter))]
+internal static class LuckySlimeHit
+{
+    public static void Prefix(Il2Cpp.LuckySlimeProduceCoins __instance, Collision collision)
+    {
+        if (!Main.Server.IsRunning && !Main.Client.IsConnected) return;
+
+        if (NetworkActorManager.IsLocal(collision.gameObject))
+            NetworkActorManager.ClaimForEffect(__instance.gameObject);
     }
 }

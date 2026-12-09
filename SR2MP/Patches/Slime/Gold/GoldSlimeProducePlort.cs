@@ -1,6 +1,7 @@
 using HarmonyLib;
 using Il2CppMonomiPark.SlimeRancher.Slime;
 using SR2MP.Components.Actor;
+using SR2MP.Shared.Managers;
 
 namespace SR2MP.Patches.Slime.Gold;
 
@@ -17,5 +18,17 @@ internal static class GoldSlimeProducePlort
             return false;
 
         return true;
+    }
+}
+
+[HarmonyPatch(typeof(ProducePlortsOnHit), nameof(ProducePlortsOnHit.ProcessCollisionEnter))]
+internal static class GoldSlimeHit
+{
+    public static void Prefix(ProducePlortsOnHit __instance, Collision collision)
+    {
+        if (!Main.Server.IsRunning && !Main.Client.IsConnected) return;
+
+        if (NetworkActorManager.IsLocal(collision.gameObject))
+            NetworkActorManager.ClaimForEffect(__instance.gameObject);
     }
 }

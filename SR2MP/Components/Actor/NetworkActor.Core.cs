@@ -37,6 +37,9 @@ internal sealed partial class NetworkActor : MonoBehaviour
 
     private Vector3 savedVelocity;
 
+    internal Vector3 Velocity => savedVelocity;
+    internal float AppearedAt { get; private set; }
+
     internal bool isSlime;
     internal bool isResource;
     internal bool isPlort;
@@ -118,6 +121,7 @@ internal sealed partial class NetworkActor : MonoBehaviour
             }
 
             CacheComponents();
+            AppearedAt = UnityEngine.Time.unscaledTime;
 
             if ((Main.Server.IsRunning || Main.Client.IsConnected) && ActorId.Value != 0)
                 LocallyOwned = CurrentOwnerId == LocalID;
@@ -255,8 +259,10 @@ internal sealed partial class NetworkActor : MonoBehaviour
             HandleCycleReleasing();
 
             if (LocallyOwned)
+            {
                 UpdateSlimeAiOwner();
             else
+            {
                 RestoreSlimeAiOutsideSession();
 
             UpdateInterpolation();
@@ -347,6 +353,7 @@ internal sealed partial class NetworkActor : MonoBehaviour
         ResetLabyrinthToVanilla();
         ResetTimersToVanilla();
         ResetSlimeAiToVanilla();
+        ClearShownProps();
 
         if (LocallyOwned)
         {
