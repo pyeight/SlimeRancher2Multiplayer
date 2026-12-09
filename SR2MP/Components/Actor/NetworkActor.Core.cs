@@ -261,9 +261,13 @@ internal sealed partial class NetworkActor : MonoBehaviour
             if (LocallyOwned)
             {
                 UpdateSlimeAiOwner();
+                SimulateProp(drawOwnProps ??= UpdateSlimePropsOwner);
+            }
             else
             {
                 RestoreSlimeAiOutsideSession();
+                SimulateProp(drawShownProps ??= UpdateShownProps);
+            }
 
             UpdateInterpolation();
 
