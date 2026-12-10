@@ -50,7 +50,7 @@ internal sealed class ApiHandler : BasePacketHandler<ApiPacket>
     private static bool TryResolve(PacketReader reader, bool isServerSide, out ApiPacket apiPacket, out byte packetSubType, out ApiHolder holder)
     {
         apiPacket = reader.ReadPacket<ApiPacket>();
-        packetSubType = reader.ReadByte();
+        packetSubType = reader[reader.Position];
 
         if (ApiHandlers.CurrentNetIdMappingReverse.TryGetValue(apiPacket.NetId, out var modId) && ApiHandlers.Holders.TryGetValue(modId, out holder!))
             return true;
