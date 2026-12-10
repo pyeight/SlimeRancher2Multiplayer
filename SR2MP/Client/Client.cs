@@ -277,7 +277,7 @@ public sealed class SR2MPClient
         if (!subscribedToQuitting)
         {
             subscribedToQuitting = true;
-            Application.quitting += new Action(Disconnect);
+            MainThreadDispatcher.Instance.Enqueue(() => Application.quitting += new Action(Disconnect));
         }
     }
 

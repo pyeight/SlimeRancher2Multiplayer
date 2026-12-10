@@ -21,13 +21,17 @@
   </Target>
 
   <Target Name="ILRepackMerge" AfterTargets="Build" DependsOnTargets="TrimLattice">
+    <PropertyGroup>
+      <_MergeDebugInfo>true</_MergeDebugInfo>
+      <_MergeDebugInfo Condition="'$(DebugType)' == 'none'">false</_MergeDebugInfo>
+    </PropertyGroup>
     <ItemGroup>
       <MergeInputAssembly Include="$(TargetPath)" />
       <MergeInputAssembly Include="$(_TrimDirectory)Lattice.dll" />
     </ItemGroup>
     <ILRepack
       Parallel="true"
-      DebugInfo="true"
+      DebugInfo="$(_MergeDebugInfo)"
       Internalize="true"
       InputAssemblies="@(MergeInputAssembly)"
       LibraryPath="$(MSBuildProjectDirectory)\libraries"

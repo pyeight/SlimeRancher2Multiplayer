@@ -271,7 +271,7 @@ internal sealed class HandlerTable
 
             var dispatcher = MainThreadDispatcher.Instance;
 
-            if (!dispatcher) return;
+            if (dispatcher is null) return;
 
             var body = ArrayPool<byte>.Shared.Rent(Math.Max(length, 1));
             reader.ReadToSpan(body.AsSpan(0, length));
