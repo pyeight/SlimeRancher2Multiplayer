@@ -9,13 +9,9 @@ internal static class OnAccessDoorUnlock
 {
     public static void Postfix(AccessDoor.State value, AccessDoor __instance)
     {
-        if (HandlingPacket) return;
-        
-        var packet = new AccessDoorPacket
-        {
-            ID = __instance._id,
-            State = value,
-        };
-        Main.SendToAllOrServer(packet);
+        if (HandlingPacket)
+            return;
+
+        Main.SendToAllOrServer(new AccessDoorPacket { State = value, ID = __instance._id });
     }
 }

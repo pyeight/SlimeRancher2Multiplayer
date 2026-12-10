@@ -16,7 +16,7 @@ internal sealed class GordoSlimeSeenHandler : BasePacketHandler<GordoSlimeSeenPa
         {
             gordoSlimeModel = new GordoModel
             {
-                fashions = new CppCollections.List<IdentifiableType>(0),
+                fashions = new CppCollections.List<IdentifiableType>(capacity: 0),
                 gordoSeen = true,
                 gameObj = null,
                 targetCount = 50

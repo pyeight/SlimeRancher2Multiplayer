@@ -2,25 +2,14 @@ using SR2MP.Packets.Utils;
 
 namespace SR2MP.Packets.Geyser;
 
-internal sealed class GeyserTriggerPacket : IPacket
+internal sealed class GeyserTriggerPacket() : FieldPacket(PacketType.GeyserTrigger, NetworkChannel.WorldState)
 {
-    // Couldn't find an ID system for these, so I need to access them through GameObject.Find
-    public string ObjectPath;
+    public string ObjectPath = string.Empty;
     public float Duration;
 
-    public PacketType Type => PacketType.GeyserTrigger;
-    public PacketReliability Reliability => PacketReliability.Reliable;
-    public NetworkChannel Channel => NetworkChannel.WorldState;
-
-    public void Serialise(PacketWriter writer)
+    protected override void Fields(FieldWire io)
     {
-        writer.WriteString(ObjectPath);
-        writer.WriteFloat(Duration);
-    }
-
-    public void Deserialise(PacketReader reader)
-    {
-        ObjectPath = reader.ReadPooledString()!;
-        Duration = reader.ReadFloat();
+        io.Single(ref Duration);
+        io.Text(ref ObjectPath);
     }
 }

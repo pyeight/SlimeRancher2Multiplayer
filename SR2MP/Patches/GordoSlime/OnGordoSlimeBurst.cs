@@ -4,21 +4,15 @@ using SR2MP.Shared.Managers;
 
 namespace SR2MP.Patches.GordoSlime;
 
-[HarmonyPatch(typeof(GordoEat), nameof(GordoEat.ImmediateReachedTarget))]
+[HarmonyPatch(declaringType: typeof(GordoEat), methodName: nameof(GordoEat.ImmediateReachedTarget))]
 internal static class OnGordoSlimeBurst
 {
     public static void Prefix(GordoEat __instance)
     {
-        if (HandlingPacket) return;
-
-        if (NetworkGordoSlimeManager.WasPopped(__instance.Id)) return;
+        if (HandlingPacket || NetworkGordoSlimeManager.WasPopped(__instance.Id)) return;
 
         NetworkGordoSlimeManager.MarkPopped(__instance.Id);
 
-        var packet = new GordoSlimeBurstPacket
-        {
-            ID = __instance.Id
-        };
-        Main.SendToAllOrServer(packet);
+        Main.SendToAllOrServer(new GordoSlimeBurstPacket { ID = __instance.Id });
     }
 }

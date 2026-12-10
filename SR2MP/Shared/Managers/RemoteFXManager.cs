@@ -18,28 +18,28 @@ internal sealed class RemoteFXManager
     public GameObject FootstepFX;
     public GameObject? SellFX;
 
-    private static Predicate<SECTR_AudioCue> Force3DCondition => cue =>
+    private const string FavouriteEatFx = "FX_slimeEatFav";
+
+    private static readonly string[] MovementSounds = { "Step", "Run", "Jump", "Land", "Splash", "Water" };
+
+    private static Predicate<SECTR_AudioCue> IsPositional => cue =>
     {
-        // Movement SFX
-        if (cue.name.Contains("Step")
-            || cue.name.Contains("Run")
-            || cue.name.Contains("Jump")
-            || cue.name.Contains("Land")
-            || cue.name.Contains("Splash")
-            || cue.name.Contains("Water"))
-        {
-            return true;
-        }
+        var name = cue.name;
 
-        // VAC SFX
-        if (cue.name.Contains("VacAmmoSelect"))
-            return false;
+        if (MovementSounds.Any(word => name.Contains(word))) return true;
 
-        if (cue.name.Contains("vac", StringComparison.InvariantCultureIgnoreCase))
-            return true;
+        if (name.Contains("VacAmmoSelect")) return false;
 
-        return false;
+        return name.Contains("vac", StringComparison.InvariantCultureIgnoreCase);
     };
+
+    private static void MakePositional(IEnumerable<SECTR_AudioCue> cues)
+    {
+        foreach (var cue in cues)
+        {
+            if (cue) cue.Spatialization = SECTR_AudioCue.Spatializations.Occludable3D;
+        }
+    }
 
     internal void Initialize()
     {
@@ -57,7 +57,7 @@ internal sealed class RemoteFXManager
             if (cue.Spatialization != SECTR_AudioCue.Spatializations.Simple2D)
                 cue.Spatialization = SECTR_AudioCue.Spatializations.Occludable3D;
 
-            if (Force3DCondition(cue))
+            if (IsPositional(cue))
                 cue.Spatialization = SECTR_AudioCue.Spatializations.Occludable3D;
 
             var cueName = cue.name.Replace(' ', '_');
@@ -86,7 +86,7 @@ internal sealed class RemoteFXManager
         {
             { WorldFXType.None, null! },
             { WorldFXType.SellPlort, SellFX ?? AllFX["FX_Stars"] },
-            { WorldFXType.FavoriteFoodEaten, AllFX["FX_slimeEatFav"] },
+            { WorldFXType.FavoriteFoodEaten, AllFX[FavouriteEatFx] },
             { WorldFXType.GordoFoodEaten, AllFX["FX_Gordo_Eat"] }
         };
         WorldAudioCueMap = new Dictionary<WorldFXType, SECTR_AudioCue>
@@ -130,16 +130,8 @@ internal sealed class RemoteFXManager
 
         FootstepFX = AllFX["FX_Footstep"];
 
-        foreach (var cue in PlayerAudioCueMap)
-        {
-            if (cue.Value)
-                cue.Value.Spatialization = SECTR_AudioCue.Spatializations.Occludable3D;
-        }
-        foreach (var cue in WorldAudioCueMap)
-        {
-            if (cue.Value)
-                cue.Value.Spatialization = SECTR_AudioCue.Spatializations.Occludable3D;
-        }
+        MakePositional(PlayerAudioCueMap.Values);
+        MakePositional(WorldAudioCueMap.Values);
 
         SrLogger.LogMessage("RemoteFXManager initialized");
     }

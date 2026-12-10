@@ -31,7 +31,7 @@ internal static class NetworkEventManager
     // Blacklist
     private static readonly HashSet<string> EventKeyBlacklist = new()
     {
-        MapEventKey,                // already synced
+        FogRevealedKey,             // already synced
         GordoBurstEventKey,         // already synced
         "puzzleSlotUnlocked",       // already synced
         "teleported",               // already synced
@@ -47,7 +47,7 @@ internal static class NetworkEventManager
         "vacced",                   // already synced via actor destroy
         "convoPlayed",              // already synced
         "convoRancherPlayed",       // already synced
-        "zoneUnlocked",             // already synced
+        ZoneUnlockedKey,            // already synced via MapUnlock
         "tutorialCompleted",        // no need to sync YET
         "pediaEntryPopupClosed",    // no need to sync
         "ranchExpansionPurchased",  // already synced via AccessDoor

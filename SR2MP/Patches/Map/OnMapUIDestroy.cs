@@ -22,7 +22,7 @@ internal static class OnMapUIDestroy
                 networkPlayer.DestroyMapMarker();
         }
 
-        foreach (var pair in PlayerMarkerTransforms)
+        foreach (var pair in MarkersByPlayer)
         {
             var marker = pair.Value;
             if (marker.mainMarker != null)

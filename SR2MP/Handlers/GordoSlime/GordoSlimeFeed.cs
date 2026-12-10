@@ -1,9 +1,9 @@
 using System.Net;
-using Il2CppMonomiPark.SlimeRancher.DataModel;
 using SR2MP.Handlers.Internal;
 using SR2MP.Packets.GordoSlime;
 using SR2MP.Packets.Utils;
 using SR2MP.Shared.Managers;
+using SR2MP.Shared.Utils;
 
 namespace SR2MP.Handlers.GordoSlime;
 
@@ -12,26 +12,12 @@ internal sealed class GordoSlimeFeedHandler : BasePacketHandler<GordoSlimeFeedPa
 {
     protected override bool Handle(GordoSlimeFeedPacket packet, IPEndPoint? _)
     {
-        if (GameState.gordos.TryGetValue(packet.ID, out var gordoSlime))
-        {
-            gordoSlime.GordoEatenCount = packet.NewFoodCount;
-        }
-        else
-        {
-            gordoSlime = new GordoModel
-            {
-                fashions = new CppCollections.List<IdentifiableType>(0),
-                gordoEatCount = packet.NewFoodCount,
-                gordoSeen = false,
-                gameObj = null,
-                targetCount = packet.RequiredFoodCount,
-                identifiableType = ActorManager.ActorTypes[packet.GordoSlimeType]
-            };
+        var model = GordoSlimeModels.Fetch(packet.ID,
+            () => GordoSlimeModels.Blank(packet.NewFoodCount, packet.RequiredFoodCount, packet.GordoSlimeType));
 
-            GameState.gordos.Add(packet.ID, gordoSlime);
-        }
+        model.GordoEatenCount = packet.NewFoodCount;
 
-        NetworkGordoSlimeManager.ApplyFeed(gordoSlime, packet.Favourite);
+        NetworkGordoSlimeManager.ApplyFeed(model, packet.Favourite);
 
         return true;
     }

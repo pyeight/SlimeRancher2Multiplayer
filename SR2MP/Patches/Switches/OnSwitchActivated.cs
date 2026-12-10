@@ -27,15 +27,10 @@ internal static class OnSwitchActivated
             => Announce(__instance.SwitchDefinition.ID, state, immediate);
     }
 
-    private static void SendPacket(SwitchHandler.State state, string id, bool immediate)
+    private static void Announce(string id, SwitchHandler.State state, bool immediate)
     {
         if (HandlingPacket) return;
 
-        Main.SendToAllOrServer(new WorldSwitchPacket
-        {
-            ID = id,
-            State = state,
-            Immediate = immediate
-        });
+        Main.SendToAllOrServer(new WorldSwitchPacket { ID = id, State = state, Immediate = immediate });
     }
 }

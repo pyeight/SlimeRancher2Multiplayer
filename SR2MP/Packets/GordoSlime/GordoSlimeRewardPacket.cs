@@ -18,7 +18,7 @@ internal sealed class GordoSlimeRewardPacket : IPacket
         writer.WriteString(GordoSlimeId);
         writer.WritePackedInt(PrefabIndex);
         writer.WriteVector3(Position);
-        writer.WriteQuaternion(Rotation);
+        writer.WritePackedQuaternion(Rotation);
     }
 
     public void Deserialise(PacketReader reader)
@@ -26,6 +26,6 @@ internal sealed class GordoSlimeRewardPacket : IPacket
         GordoSlimeId = reader.ReadPooledString()!;
         PrefabIndex = reader.ReadPackedInt();
         Position = reader.ReadVector3();
-        Rotation = reader.ReadQuaternion();
+        Rotation = reader.ReadPackedQuaternion();
     }
 }

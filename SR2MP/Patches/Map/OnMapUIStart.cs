@@ -10,17 +10,13 @@ internal static class OnMapUIStart
     public static void Prefix(MapUI __instance)
     {
         ActiveMapUI = __instance;
-        foreach (var player in PlayerManager.GetAllPlayers())
+
+        foreach (var remote in PlayerManager.GetAllPlayers())
         {
-            if (player.PlayerId == LocalID)
-                continue;
-            
-            if (PlayerObjects.TryGetValue(player.PlayerId, out var playerObj))
-            {
-                var networkPlayer = playerObj.GetComponent<NetworkPlayer>();
-                if (networkPlayer != null)
-                    networkPlayer.CreateMapMarker(__instance);
-            }
+            if (remote.PlayerId == LocalID) continue;
+            if (!PlayerObjects.TryGetValue(remote.PlayerId, out var body)) continue;
+
+            body.GetComponent<NetworkPlayer>()?.CreateMapMarker(__instance);
         }
     }
 }

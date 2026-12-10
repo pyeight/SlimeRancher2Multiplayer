@@ -10,10 +10,10 @@ internal sealed class InitialAccessDoorsPacket : IPacket
         public string ID;
         public AccessDoor.State State;
 
-        public void Serialise(PacketWriter writer)
+        public void Serialise(PacketWriter output)
         {
-            writer.WriteString(ID);
-            writer.WritePackedEnum(State);
+            output.WriteString(ID);
+            output.WritePackedEnum(State);
         }
 
         public void Deserialise(PacketReader reader)

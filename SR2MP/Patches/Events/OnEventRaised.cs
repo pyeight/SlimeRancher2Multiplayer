@@ -1,5 +1,6 @@
 using HarmonyLib;
 using Il2CppMonomiPark.SlimeRancher.Event;
+using SR2MP.Packets.World;
 using SR2MP.Shared.Managers;
 
 namespace SR2MP.Patches.Events;
@@ -20,6 +21,13 @@ internal static class OnEventRaised
 
         var eventKey = gameEvent.EventKey;
         if (string.IsNullOrEmpty(eventKey)) return;
+
+        // Zones have no string producer, so they cannot go the general way
+        if (eventKey == ZoneUnlockedKey)
+        {
+            Main.SendToAllOrServer(new MapUnlockPacket { NodeID = gameEvent.DataKey, IsZone = true });
+            return;
+        }
 
         if (!NetworkEventManager.HasProducer(eventKey))
             return;

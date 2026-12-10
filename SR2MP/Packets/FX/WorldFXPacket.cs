@@ -15,11 +15,11 @@ internal struct WorldFXPacket : IPacket
         FavoriteFoodEaten,      // Also applies to gordo slimes
         GordoFoodEaten,         // Internal game name
         GordoFoodEatenSound,    // Internal game name
-        RegularEatenSound,
-        HenEatenSound,
-        Incinerate,
-        IncinerateSound,
-        IncinerateHenSound,
+        PlainFoodEatenSound,
+        ChickenEatenSound,
+        Incinerated,
+        IncineratedSound,
+        IncineratedChickenSound,
         WaterSplash,
         // FabricatorPurchaseGadget,
         // FabricatorPurchaseUpgrade,

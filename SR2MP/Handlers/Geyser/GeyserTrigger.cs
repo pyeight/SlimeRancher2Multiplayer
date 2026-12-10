@@ -5,22 +5,28 @@ using SR2MP.Packets.Utils;
 
 namespace SR2MP.Handlers.Geyser;
 
-[PacketHandler((byte)PacketType.GeyserTrigger)]
+[PacketHandler(packetType: (byte)PacketType.GeyserTrigger)]
 internal sealed class GeyserTriggerHandler : BasePacketHandler<GeyserTriggerPacket>
 {
     protected override bool Handle(GeyserTriggerPacket packet, IPEndPoint? _)
     {
-        var geyserObject = GameObject.Find(packet.ObjectPath);
+        var body = GameObject.Find(packet.ObjectPath);
+
+        if (!body) return true;
+
+        var geyser = body.GetComponent<Il2Cpp.Geyser>();
 
         HandlingPacket = true;
 
-        if (geyserObject)
+        try
         {
-            var geyser = geyserObject.GetComponent<Il2Cpp.Geyser>();
             geyser.StartCoroutine(geyser.RunGeyser(packet.Duration));
         }
+        finally
+        {
+            HandlingPacket = false;
+        }
 
-        HandlingPacket = false;
         return true;
     }
 }

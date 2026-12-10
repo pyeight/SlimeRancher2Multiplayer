@@ -12,14 +12,14 @@ internal sealed class InitialResourceNodesPacket : IPacket
 
     public void Serialise(PacketWriter writer)
     {
-        writer.WriteInt(Nodes.Count);
+        writer.WritePackedInt(Nodes.Count);
         foreach (var node in Nodes)
             node.Serialise(writer);
     }
 
     public void Deserialise(PacketReader reader)
     {
-        var count = reader.ReadInt();
+        var count = reader.ReadPackedInt();
         for (var i = 0; i < count; i++)
         {
             var node = new ResourceNodePlacement();

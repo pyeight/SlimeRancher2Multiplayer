@@ -35,10 +35,9 @@ internal static class ExplorerDroneProgramFreeze
         if (stationModel == null)
             return true;
 
-        if (NetworkDrone.Drones.TryGetValue(stationModel.actorId.Value, out var drone) && drone &&
-            !drone.IsHibernated && !drone.LocallyOwned)
-            return false;
+        if (NetworkDrone.Drones.TryGetValue(stationModel.actorId.Value, out var drone) && drone && !drone.IsHibernated)
+            return drone.LocallyOwned;
 
-        return true;
+        return Main.Server.IsRunning;
     }
 }

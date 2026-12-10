@@ -13,21 +13,22 @@ internal static class OnGordoSlimeFed
 
     public static void Postfix(GordoEat __instance, bool __state)
     {
-        var packet = new GordoSlimeFeedPacket
-        {
-            ID = __instance.Id,
-            NewFoodCount = __instance.GordoModel.GordoEatenCount,
-            RequiredFoodCount = __instance.GordoModel.targetCount,
-            GordoSlimeType = NetworkActorManager.GetPersistentID(__instance.GordoModel.identifiableType),
-            Favourite = __state
-        };
-        Main.SendToAllOrServer(packet);
+        var model = __instance.GordoModel;
+        var gordoId = __instance.Id;
 
-        var soundPacket = new WorldFXPacket
+        Main.SendToAllOrServer(new GordoSlimeFeedPacket
         {
-            Position = __instance.transform.position,
-            FX = WorldFXType.GordoFoodEatenSound
-        };
-        Main.SendToAllOrServer(soundPacket);
+            ID = gordoId,
+            Favourite = __state,
+            NewFoodCount = model.GordoEatenCount,
+            RequiredFoodCount = model.targetCount,
+            GordoSlimeType = NetworkActorManager.GetPersistentID(model.identifiableType)
+        });
+
+        Main.SendToAllOrServer(new WorldFXPacket
+        {
+            FX = WorldFXType.GordoFoodEatenSound,
+            Position = __instance.transform.position
+        });
     }
 }

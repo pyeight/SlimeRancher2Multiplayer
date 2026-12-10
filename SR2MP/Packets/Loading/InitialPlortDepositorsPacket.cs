@@ -12,13 +12,13 @@ internal sealed class InitialPlortDepositorsPacket : IPacket
         public void Serialise(PacketWriter writer)
         {
             writer.WriteString(ID);
-            writer.WriteInt(AmountDeposited);
+            writer.WritePackedInt(AmountDeposited);
         }
 
         public void Deserialise(PacketReader reader)
         {
             ID = reader.ReadPooledString()!;
-            AmountDeposited = reader.ReadInt();
+            AmountDeposited = reader.ReadPackedInt();
         }
     }
 

@@ -1,9 +1,9 @@
 ﻿using System.Collections;
 using System.Net;
-using Il2CppMonomiPark.SlimeRancher.Player.Component;
 using SR2MP.Handlers.Internal;
 using SR2MP.Packets.Loading;
 using SR2MP.Packets.Utils;
+using SR2MP.Shared.Session;
 
 namespace SR2MP.Handlers.Refinery;
 
@@ -12,6 +12,8 @@ internal sealed class InitialComponentsHandler : BasePacketHandler<InitialCompon
 {
     protected override bool Handle(InitialComponentsPacket packet, IPEndPoint? _)
     {
+        if (SessionSettings.SeparateUpgrades) return false;
+
         StartCoroutine(InitializeComponents(packet));
         return false;
     }
@@ -21,11 +23,18 @@ internal sealed class InitialComponentsHandler : BasePacketHandler<InitialCompon
         yield return null;
         var model = GameState.PlayerModel.UpgradeComponentsModel;
 
-        model._ownedComponents = new CppCollections.Dictionary<UpgradeComponent, int>();
         foreach (var (componentId, count) in packet.Items)
         {
-            var comp = model._upgradeComponentList.items._items.First(x => x._referenceId == componentId);
-            model._ownedComponents.Add(comp, count);
+            var comp = model._upgradeComponentList.items._items.FirstOrDefault(x => x._referenceId == componentId);
+
+            if (comp == null) continue;
+
+            if (model._ownedComponents.ContainsKey(comp) && model._ownedComponents[comp] >= count) continue;
+
+            model._ownedComponents[comp] = count;
+            model.OwnedComponentsChanged?.Invoke(comp, count);
         }
+
+        model.NotifyParticipants();
     }
 }

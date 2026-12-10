@@ -10,12 +10,12 @@ internal sealed class MarketPriceHandler : BasePacketHandler<MarketPricePacket>
 {
     protected override bool Handle(MarketPricePacket packet, IPEndPoint? _)
     {
-        var economy = SceneContext.Instance.PlortEconomyDirector;
+        var plortEconomy = SceneContext.Instance.PlortEconomyDirector;
         var i = 0;
 
-        foreach (var price in economy._currValueMap._entries)
+        foreach (var price in plortEconomy._currValueMap._entries)
         {
-            if (price.value != null)
+            if (price.value is not null)
                 (price.value.CurrValue, price.value.PrevValue) = packet.Prices[i];
 
             i++;

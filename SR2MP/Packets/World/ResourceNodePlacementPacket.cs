@@ -21,13 +21,13 @@ internal sealed class ResourceNodePlacement
             return;
 
         writer.WriteByte(State);
-        writer.WriteInt(DefinitionIndex);
-        writer.WriteInt(VariantIndex);
+        writer.WritePackedInt(DefinitionIndex);
+        writer.WritePackedInt(VariantIndex);
         writer.WriteDouble(DespawnAtWorldTime);
 
-        writer.WriteInt(ResourcesToSpawn.Count);
+        writer.WritePackedInt(ResourcesToSpawn.Count);
         foreach (var typeId in ResourcesToSpawn)
-            writer.WriteInt(typeId);
+            writer.WritePackedInt(typeId);
     }
 
     public void Deserialise(PacketReader reader)
@@ -39,13 +39,13 @@ internal sealed class ResourceNodePlacement
             return;
 
         State = reader.ReadByte();
-        DefinitionIndex = reader.ReadInt();
-        VariantIndex = reader.ReadInt();
+        DefinitionIndex = reader.ReadPackedInt();
+        VariantIndex = reader.ReadPackedInt();
         DespawnAtWorldTime = reader.ReadDouble();
 
-        var count = reader.ReadInt();
+        var count = reader.ReadPackedInt();
         for (var i = 0; i < count; i++)
-            ResourcesToSpawn.Add(reader.ReadInt());
+            ResourcesToSpawn.Add(reader.ReadPackedInt());
     }
 }
 

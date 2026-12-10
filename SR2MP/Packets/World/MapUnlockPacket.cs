@@ -2,15 +2,15 @@ using SR2MP.Packets.Utils;
 
 namespace SR2MP.Packets.World;
 
-internal sealed class MapUnlockPacket : IPacket
+internal sealed class MapUnlockPacket() : FieldPacket(PacketType.MapUnlock, NetworkChannel.WorldState)
 {
-    public string NodeID;
+    public string NodeID = string.Empty;
 
-    public PacketType Type => PacketType.MapUnlock;
-    public PacketReliability Reliability => PacketReliability.Reliable;
-    public NetworkChannel Channel => NetworkChannel.WorldState;
+    public bool IsZone;
 
-    public void Serialise(PacketWriter writer) => writer.WriteString(NodeID);
-
-    public void Deserialise(PacketReader reader) => NodeID = reader.ReadPooledString()!;
+    protected override void Fields(FieldWire io)
+    {
+        io.Text(ref NodeID);
+        io.Flag(ref IsZone);
+    }
 }

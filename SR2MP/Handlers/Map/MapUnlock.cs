@@ -4,38 +4,33 @@ using Il2CppMonomiPark.SlimeRancher.UI.Map;
 using SR2MP.Handlers.Internal;
 using SR2MP.Packets.Utils;
 using SR2MP.Packets.World;
+using SR2MP.Shared.Utils;
 
 namespace SR2MP.Handlers.Map;
 
-[PacketHandler((byte)PacketType.MapUnlock)]
+[PacketHandler(packetType: (byte)PacketType.MapUnlock)]
 internal sealed class MapUnlockHandler : BasePacketHandler<MapUnlockPacket>
 {
     protected override bool Handle(MapUnlockPacket packet, IPEndPoint? _)
     {
-        var gameEvent = Resources.FindObjectsOfTypeAll<StaticGameEvent>().FirstOrDefault(x => x._dataKey == packet.NodeID);
-        SceneContext.Instance.MapDirector.NotifyZoneUnlocked(gameEvent, false, 0);
+        var node = packet.NodeID;
 
-        var activator = Resources.FindObjectsOfTypeAll<MapNodeActivator>().FirstOrDefault(x => x._fogRevealEvent._dataKey == packet.NodeID);
-        activator?.StartCoroutine(activator.ActivateHologramAnimation());
-
-        var eventDirModel = SceneContext.Instance.eventDirector._model;
-        if (!eventDirModel.table.TryGetValue(MapEventKey, out var table))
+        if (packet.IsZone)
         {
-            eventDirModel.table.Add(MapEventKey,
-                new CppCollections.Dictionary<string, EventRecordModel.Entry>());
-            table = eventDirModel.table[MapEventKey];
+            MapEvents.Discover(node);
+            return true;
         }
 
-        table[packet.NodeID] = new EventRecordModel.Entry
-        {
-            count = 1,
-            createdRealTime = 0,
-            createdGameTime = 0,
-            dataKey = packet.NodeID,
-            eventKey = MapEventKey,
-            updatedRealTime = 0,
-            updatedGameTime = 0
-        };
+        var revealEvent = Resources.FindObjectsOfTypeAll<StaticGameEvent>().FirstOrDefault(e => e._dataKey == node);
+
+        SceneContext.Instance.MapDirector.NotifyZoneUnlocked(revealEvent, false, 0);
+
+        var activator = Resources.FindObjectsOfTypeAll<MapNodeActivator>()
+            .FirstOrDefault(a => a._fogRevealEvent._dataKey == node);
+
+        if (activator) activator.StartCoroutine(activator.ActivateHologramAnimation());
+
+        MapEvents.Reveal(node);
 
         return true;
     }

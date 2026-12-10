@@ -2,33 +2,21 @@ using SR2MP.Packets.Utils;
 
 namespace SR2MP.Packets.Loading;
 
-internal sealed class InitialSwitchesPacket : IPacket
+internal sealed class InitialSwitchesPacket() : FieldPacket(PacketType.InitialSwitches, NetworkChannel.WorldState)
 {
-    internal sealed class Switch : INetObject
+    internal sealed class Switch : FieldRecord
     {
-        public string ID;
+        public string ID = string.Empty;
         public SwitchHandler.State State;
 
-        public void Serialise(PacketWriter writer)
+        protected override void Fields(FieldWire io)
         {
-            writer.WriteString(ID);
-            writer.WritePackedEnum(State);
-        }
-
-        public void Deserialise(PacketReader reader)
-        {
-            ID = reader.ReadPooledString()!;
-            State = reader.ReadPackedEnum<SwitchHandler.State>();
+            io.PackedKind(ref State);
+            io.Text(ref ID);
         }
     }
 
-    public List<Switch> Switches;
+    public List<Switch> Switches = new();
 
-    public PacketType Type => PacketType.InitialSwitches;
-    public PacketReliability Reliability => PacketReliability.Reliable;
-    public NetworkChannel Channel => NetworkChannel.WorldState;
-
-    public void Serialise(PacketWriter writer) => writer.WriteList(Switches, PacketWriterDels.NetObject<Switch>.Writer);
-
-    public void Deserialise(PacketReader reader) => Switches = reader.ReadList(PacketReaderDels.NetObject<Switch>.Reader)!;
+    protected override void Fields(FieldWire io) => io.Records(ref Switches);
 }

@@ -2,27 +2,16 @@ using SR2MP.Packets.Utils;
 
 namespace SR2MP.Packets.Switch;
 
-internal sealed class WorldSwitchPacket : IPacket
+internal sealed class WorldSwitchPacket() : FieldPacket(PacketType.SwitchActivate, NetworkChannel.WorldState)
 {
-    public string ID;
+    public string ID = string.Empty;
     public SwitchHandler.State State;
     public bool Immediate;
 
-    public PacketType Type => PacketType.SwitchActivate;
-    public PacketReliability Reliability => PacketReliability.Reliable;
-    public NetworkChannel Channel => NetworkChannel.WorldState;
-
-    public void Serialise(PacketWriter writer)
+    protected override void Fields(FieldWire io)
     {
-        writer.WriteString(ID);
-        writer.WritePackedEnum(State);
-        writer.WriteBool(Immediate);
-    }
-
-    public void Deserialise(PacketReader reader)
-    {
-        ID = reader.ReadPooledString()!;
-        State = reader.ReadPackedEnum<SwitchHandler.State>();
-        Immediate = reader.ReadBool();
+        io.Flag(ref Immediate);
+        io.PackedKind(ref State);
+        io.Text(ref ID);
     }
 }

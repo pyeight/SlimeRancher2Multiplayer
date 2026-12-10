@@ -25,10 +25,10 @@ internal sealed class CurrencyHandler : BasePacketHandler<CurrencyPacket>
 
         HandlingPacket = true;
 
-        if (difference < 0)
-            SceneContext.Instance.PlayerState.SpendCurrency(currencyDefinition, -difference, sourceOfChange!);
+        if (difference <= -1)
+            SceneContext.Instance.PlayerState.SpendCurrency(definition, -difference, sourceOfChange!);
         else
-            SceneContext.Instance.PlayerState.AddCurrency(currencyDefinition, difference, packet.ShowUINotification, sourceOfChange!);
+            SceneContext.Instance.PlayerState.AddCurrency(definition, difference, packet.ShowUINotification, sourceOfChange!);
 
         HandlingPacket = false;
         return true;

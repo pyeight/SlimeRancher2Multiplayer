@@ -20,7 +20,7 @@ internal sealed class TornadoSpawnPacket : IPacket
         if (!Despawn)
         {
             writer.WriteVector3(Position);
-            writer.WriteQuaternion(Rotation);
+            writer.WritePackedQuaternion(Rotation);
         }
     }
 
@@ -31,7 +31,7 @@ internal sealed class TornadoSpawnPacket : IPacket
         if (!Despawn)
         {
             Position = reader.ReadVector3();
-            Rotation = reader.ReadQuaternion();
+            Rotation = reader.ReadPackedQuaternion();
         }
     }
 }

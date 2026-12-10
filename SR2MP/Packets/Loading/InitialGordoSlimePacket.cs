@@ -2,45 +2,29 @@ using SR2MP.Packets.Utils;
 
 namespace SR2MP.Packets.Loading;
 
-internal sealed class InitialGordoSlimesPacket : IPacket
+internal sealed class InitialGordoSlimesPacket() : FieldPacket(PacketType.InitialGordoSlimes, NetworkChannel.WorldState)
 {
-    internal sealed class GordoSlime : INetObject
+    internal sealed class GordoSlime : FieldRecord
     {
-        public string Id;
+        public string Id = string.Empty;
+        public int GordoSlimeType;
         public int EatenCount;
         public int RequiredEatCount;
-        public int GordoSlimeType;
         public bool WasSeen;
         public bool Popped;
 
-        public void Serialise(PacketWriter writer)
+        protected override void Fields(FieldWire io)
         {
-            writer.WriteString(Id);
-            writer.WritePackedInt(EatenCount);
-            writer.WritePackedInt(RequiredEatCount);
-            writer.WritePackedInt(GordoSlimeType);
-            writer.WritePackedBool(WasSeen);
-            writer.WritePackedBool(Popped);
-        }
-
-        public void Deserialise(PacketReader reader)
-        {
-            Id = reader.ReadPooledString()!;
-            EatenCount = reader.ReadPackedInt();
-            RequiredEatCount = reader.ReadPackedInt();
-            GordoSlimeType = reader.ReadPackedInt();
-            WasSeen = reader.ReadPackedBool();
-            Popped = reader.ReadPackedBool();
+            io.Text(ref Id);
+            io.PackedInt(ref GordoSlimeType);
+            io.PackedInt(ref EatenCount);
+            io.PackedInt(ref RequiredEatCount);
+            io.PackedFlag(ref WasSeen);
+            io.PackedFlag(ref Popped);
         }
     }
 
-    public List<GordoSlime> GordoSlimes;
+    public List<GordoSlime> GordoSlimes = new();
 
-    public PacketType Type => PacketType.InitialGordoSlimes;
-    public PacketReliability Reliability => PacketReliability.Reliable;
-    public NetworkChannel Channel => NetworkChannel.WorldState;
-
-    public void Serialise(PacketWriter writer) => writer.WriteList(GordoSlimes, PacketWriterDels.NetObject<GordoSlime>.Writer);
-
-    public void Deserialise(PacketReader reader) => GordoSlimes = reader.ReadList(PacketReaderDels.NetObject<GordoSlime>.Reader)!;
+    protected override void Fields(FieldWire io) => io.Records(ref GordoSlimes);
 }

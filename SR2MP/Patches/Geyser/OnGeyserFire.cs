@@ -3,23 +3,19 @@ using SR2MP.Packets.Geyser;
 
 namespace SR2MP.Patches.Geyser;
 
-[HarmonyPatch(typeof(Il2Cpp.Geyser._RunGeyser_d__30), nameof(Il2Cpp.Geyser._RunGeyser_d__30.MoveNext))]
+[HarmonyPatch(declaringType: typeof(Il2Cpp.Geyser._RunGeyser_d__30), methodName: nameof(Il2Cpp.Geyser._RunGeyser_d__30.MoveNext))]
 internal static class OnGeyserFire
 {
     public static void Prefix(Il2Cpp.Geyser._RunGeyser_d__30 __instance)
     {
-        if (__instance.__1__state != 0)
-            return;
+        var firstStep = __instance.__1__state == 0;
 
-        if (HandlingPacket)
-            return;
+        if (!firstStep || HandlingPacket) return;
 
-        var packet = new GeyserTriggerPacket
+        Main.SendToAllOrServer(new GeyserTriggerPacket
         {
-            ObjectPath = __instance.__4__this.gameObject.GetGameObjectPath(),
-            Duration = __instance.duration
-        };
-
-        Main.SendToAllOrServer(packet);
+            Duration = __instance.duration,
+            ObjectPath = __instance.__4__this.gameObject.HierarchyPath()
+        });
     }
 }

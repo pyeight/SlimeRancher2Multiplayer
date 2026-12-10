@@ -1,6 +1,5 @@
 using System.Collections;
 using HarmonyLib;
-using MelonLoader;
 
 namespace SR2MP.Patches.FX;
 
@@ -9,7 +8,7 @@ internal static class OnSceneContextLoaded
 {
     private static IEnumerator WaitForFinishLoading()
     {
-        yield return new WaitForSceneGroupLoad();
+        yield return new WaitForSceneGroupLoad(waitWhileLoading: true);
 
         FXManager.Initialize();
     }

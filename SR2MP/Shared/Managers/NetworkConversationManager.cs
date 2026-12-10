@@ -32,9 +32,16 @@ internal static class NetworkConversationManager
     internal static void InvalidateCache() => conversationsByName = null;
 
     private static FixedConversation? FindConversation(string name)
-        => ConversationsByName.TryGetValue(name, out var conversation) && IsAlive(conversation)
+    {
+        if (ConversationsByName.TryGetValue(name, out var conversation) && IsAlive(conversation))
+            return conversation;
+
+        InvalidateCache();
+
+        return ConversationsByName.TryGetValue(name, out conversation) && IsAlive(conversation)
             ? conversation
             : null;
+    }
     
     internal static void SendConversationPlayed(string conversationName)
         => Main.SendToAllOrServer(new ConversationPlayedPacket { ConversationName = conversationName });
@@ -52,6 +59,8 @@ internal static class NetworkConversationManager
     
     internal static List<string?> GetPlayedConversations()
     {
+        InvalidateCache();
+
         var names = new List<string?>();
 
         foreach (var (name, conversation) in ConversationsByName)
