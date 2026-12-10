@@ -19,7 +19,7 @@ internal abstract class BasePlayerJoinHandler : BasePacketHandler<PlayerJoinPack
         playerObject.ID = packet.PlayerId;
         playerObject.gameObject.name = packet.PlayerId;
         PlayerObjects.Add(packet.PlayerId, playerObject.gameObject);
-        PlayerManager.AddPlayer(packet.PlayerId).Username = packet.PlayerName!;
+        PlayerManager.AddPlayer(packet.PlayerId).Username = Sanitize.Name(packet.PlayerName);
         Object.DontDestroyOnLoad(playerObject);
     }
 }
@@ -62,9 +62,11 @@ internal sealed class ServerPlayerJoinHandler : BasePlayerJoinHandler
         SrLogger.LogMessage($"Player join request received (PlayerId: {packet.PlayerId})",
             $"Player join request from {address} (PlayerId: {packet.PlayerId})");
 
+        packet.PlayerName = Sanitize.Name(packet.PlayerName);
+
         InstantiatePlayer(packet);
 
-        PlayerIndex.HostRename(packet.PlayerId, packet.PlayerName ?? string.Empty);
+        PlayerIndex.HostRename(packet.PlayerId, packet.PlayerName);
 
         var joinPacket = new PlayerJoinPacket
         {
@@ -76,7 +78,7 @@ internal sealed class ServerPlayerJoinHandler : BasePlayerJoinHandler
         var joinChatPacket = new ChatMessagePacket
         {
             Username = "SYSTEM",
-            Message = $"{packet.PlayerName} joined the world!",
+            Message = $"{Sanitize.PlainName(packet.PlayerName)} joined the world!",
             MessageID = $"SYSTEM_JOIN_{packet.PlayerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
             MessageType = ChatOverlay.SystemMessageConnect
         };
@@ -86,7 +88,7 @@ internal sealed class ServerPlayerJoinHandler : BasePlayerJoinHandler
 
         PlayerStateManager.SendStoredTo(packet.PlayerId, clientEp);
 
-        ChatOverlay.Instance.RegisterSystemMessage($"{packet.PlayerName} joined the world!", $"SYSTEM_JOIN_HOST_{packet.PlayerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", ChatOverlay.SystemMessageConnect);
+        ChatOverlay.Instance.RegisterSystemMessage($"{Sanitize.PlainName(packet.PlayerName)} joined the world!", $"SYSTEM_JOIN_HOST_{packet.PlayerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", ChatOverlay.SystemMessageConnect);
 
         return false;
     }

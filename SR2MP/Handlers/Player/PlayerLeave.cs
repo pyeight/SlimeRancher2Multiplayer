@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using SR2MP.Components.UI;
 using SR2MP.Handlers.Internal;
+using SR2MP.Net;
 using SR2MP.Packets;
 using SR2MP.Packets.Player;
 using SR2MP.Packets.Utils;
@@ -58,7 +59,7 @@ internal sealed class ServerPlayerLeaveHandler : BasePlayerLeaveHandler
         SrLogger.LogMessage($"Player leave request received (PlayerId: {playerId})",
             $"Player leave request from {clientInfo} (PlayerId: {playerId})");
 
-        var leaveUsername = PlayerManager.GetPlayer(playerId)?.Username ?? "Unknown";
+        var leaveUsername = Sanitize.PlainName(PlayerManager.GetPlayer(playerId)?.Username, "Unknown");
 
         if (Main.Server.ClientManager.RemoveClient(clientInfo))
         {
