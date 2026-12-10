@@ -1,7 +1,6 @@
 using System.Collections;
 using HarmonyLib;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
-using Il2CppMonomiPark.SlimeRancher.Player;
 using Il2CppMonomiPark.SlimeRancher.SceneManagement;
 using Il2CppMonomiPark.SlimeRancher.VFX;
 using SR2MP.Components.Actor;
