@@ -39,15 +39,18 @@ internal static class HashCalculator
         }
     }
 
-    public static uint Hash32(this string defName)
+    // Do not change this
+    public static uint StableHash32(this string defName)
     {
-        uint number = uint.MaxValue;
+        var hash = uint.MaxValue;
+
         foreach (var c in defName)
-            number = ((number << 11) + number + c);
-        return number;
+            hash = unchecked((hash * 2049) + c);
+
+        return hash;
     }
 
-    public static ushort Hash16(this string defName)
+    public static ushort StableHash16(this string defName)
     {
         ushort number = 65535;
         foreach (var c in defName)

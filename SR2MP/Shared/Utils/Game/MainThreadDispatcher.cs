@@ -31,9 +31,22 @@ internal sealed class MainThreadDispatcher : MonoBehaviour
         SrLogger.LogMessage("Main thread dispatcher initialized");
     }
 
+    public void LateUpdate() => SR2MP.Shared.Managers.ActorUpdateBatcher.Flush();
+
+    private const long PacketBudgetMilliseconds = 6;
+
     public void Update()
     {
-        // Process general actions
+        SR2MP.Net.UsageCounts.Tick();
+        SR2MP.Net.Badges.Tick();
+        SR2MP.Shared.Managers.NetworkWorldMarkerManager.Tick();
+        SR2MP.Shared.Managers.TouchOwnership.Tick();
+        SR2MP.Shared.Managers.NetworkGadgetManager.TickSwings();
+        SR2MP.Shared.Managers.NetworkUnstableAreaManager.Tick();
+        SR2MP.Shared.Managers.PlayerStateManager.TickNotices();
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
         while (actionQueue.TryDequeue(out var action))
         {
             try
@@ -46,9 +59,12 @@ internal sealed class MainThreadDispatcher : MonoBehaviour
             }
         }
 
-        // Process client packets
-        while (clientPacketQueue.TryDequeue(out var clientCache))
+        var first = true;
+
+        while ((first || clock.ElapsedMilliseconds < PacketBudgetMilliseconds) && clientPacketQueue.TryDequeue(out var clientCache))
         {
+            first = false;
+
             try
             {
                 clientCache.Handler.Handle(clientCache.Reader);
@@ -64,9 +80,12 @@ internal sealed class MainThreadDispatcher : MonoBehaviour
             }
         }
 
-        // Process server packets
-        while (serverPacketQueue.TryDequeue(out var serverCache))
+        first = true;
+
+        while ((first || clock.ElapsedMilliseconds < PacketBudgetMilliseconds) && serverPacketQueue.TryDequeue(out var serverCache))
         {
+            first = false;
+
             try
             {
                 serverCache.Handler.Handle(serverCache.Reader, serverCache.ClientEp);
@@ -90,7 +109,18 @@ internal sealed class MainThreadDispatcher : MonoBehaviour
     public void Enqueue(in ClientHandleCache cache) => clientPacketQueue.Enqueue(cache);
 
     [HideFromIl2Cpp]
-    public void Enqueue(in ServerHandleCache cache) => serverPacketQueue.Enqueue(cache);
+    public void Enqueue(in ServerHandleCache cache)
+    {
+        if (serverPacketQueue.Count > MaxQueuedServerPackets)
+        {
+            PacketReader.Return(cache.Reader);
+            return;
+        }
+
+        serverPacketQueue.Enqueue(cache);
+    }
+
+    private const int MaxQueuedServerPackets = 30000;
 
     public void OnDestroy()
     {

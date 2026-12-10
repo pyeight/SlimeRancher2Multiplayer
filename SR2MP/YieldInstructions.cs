@@ -3,41 +3,38 @@ using Il2CppMonomiPark.SlimeRancher.SceneManagement;
 
 namespace SR2MP;
 
-internal abstract class MpYieldInstruction : IEnumerator
+/// <summary>
+/// Waits while the scene loader is loading, or with <c>false</c> until it starts
+/// </summary>
+internal sealed class WaitForSceneGroupLoad : IEnumerator
 {
-    public virtual object? Current => null;
+    private readonly bool waitsWhile;
 
-    protected abstract bool ShouldWait { get; }
+    private SceneLoader loader = SystemContext.Instance.SceneLoader;
 
-    public bool MoveNext() => ShouldWait;
+    public WaitForSceneGroupLoad(bool waitWhileLoading = true) => waitsWhile = waitWhileLoading;
 
-    public virtual void Reset() { }
+    public object Current => loader;
+
+    public bool MoveNext() => loader.IsSceneLoadInProgress == waitsWhile;
+
+    public void Reset() => loader = SystemContext.Instance.SceneLoader;
 }
 
-internal sealed class WaitForSceneGroupLoad : MpYieldInstruction
+/// <summary>
+/// For a coroutine, waits a number of frames
+/// </summary>
+internal sealed class WaitFrames : IEnumerator
 {
-    private readonly bool targetState;
+    private readonly int total;
 
-    private SceneLoader sceneLoader = SystemContext.Instance.SceneLoader;
+    private int remaining;
 
-    public override object Current => sceneLoader;
+    public WaitFrames(byte frames) => total = remaining = frames;
 
-    protected override bool ShouldWait => sceneLoader.IsSceneLoadInProgress == targetState;
+    public object? Current => null;
 
-    public WaitForSceneGroupLoad(bool waitWhileLoading = true) => targetState = waitWhileLoading;
+    public bool MoveNext() => remaining-- > 0;
 
-    public override void Reset() => sceneLoader = SystemContext.Instance.SceneLoader; // Attempts to fetch the newest instance
-}
-
-internal sealed class WaitFrames : MpYieldInstruction
-{
-    private readonly byte framesToWait;
-
-    private byte waited;
-
-    protected override bool ShouldWait => waited++ < framesToWait;
-
-    public WaitFrames(byte frames) => framesToWait = frames;
-
-    public override void Reset() => waited = 0;
+    public void Reset() => remaining = total;
 }

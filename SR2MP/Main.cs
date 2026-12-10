@@ -8,12 +8,16 @@ using SR2MP.Components.FX;
 using SR2MP.Components.Player;
 using SR2MP.Components.Time;
 using SR2MP.Components.UI;
+using SR2MP.Components.UI.Native;
+using SR2MP.Components.Voice;
 using SR2MP.Packets.Utils;
 using SR2MP.Server;
 using SR2MP.Shared.Managers;
 using SR2MP.Shared.ModSupport;
+using SR2MP.Shared.Session;
 using SR2MP.Shared.Utils;
 using Starlight.Enums;
+using Starlight.Saving;
 using Starlight.Storage;
 using UnityEngine.UI;
 
@@ -46,8 +50,7 @@ public sealed class Main : StarlightExpansionV01
     };
 
     /// <summary>
-    /// Randomization aspect of the mod
-    /// Pass in a seed that can be the same between clients before attempting to randomize.
+    /// Seeded randomness for the mod
     /// </summary>
     public static Randoms ModRandomization { get; } = new();
 
@@ -69,6 +72,23 @@ public sealed class Main : StarlightExpansionV01
     /// Gets the local player's username string from preferences.
     /// </summary>
     public static string RawUsername => preferences.GetEntry<string>("username").Value;
+
+    /// <summary>
+    /// Gets the hosted world's name, empty when it's made from the username
+    /// </summary>
+    public static string ChosenWorldName => preferences.GetEntry<string>("world_name").Value?.Trim() ?? string.Empty;
+
+    public static string WorldName
+    {
+        get
+        {
+            var chosen = preferences.GetEntry<string>("world_name").Value?.Trim() ?? string.Empty;
+
+            if (chosen.Length >= 2) return chosen.Length > 32 ? chosen[..32] : chosen;
+
+            return string.IsNullOrWhiteSpace(RawUsername) ? "Ranching Together" : $"{RawUsername}'s world";
+        }
+    }
 
     /// <summary>
     /// Gets the local player's username color as hex.
@@ -100,6 +120,11 @@ public sealed class Main : StarlightExpansionV01
     public static bool AllowRingtail => preferences.GetEntry<bool>("allow_ringtail").Value;
 
     /// <summary>
+    /// Gets a value indicating whether radiant slimes have special sync
+    /// </summary>
+    public static bool SyncRadiants => preferences.GetEntry<bool>("sync_radiants").Value;
+
+    /// <summary>
     /// Gets a value indicating whether this player has disabled gathering achievements in total.
     /// it does not affect what this client broadcasts, only whether achievements are locally granted.
     /// </summary>
@@ -110,6 +135,29 @@ public sealed class Main : StarlightExpansionV01
     /// </summary>
     public static bool StreamerMode => preferences.GetEntry<bool>("streamer_mode").Value;
 
+    /// <summary>
+    /// Gets a value indicating whether a slime's AI only runs on the machine that owns it
+    /// </summary>
+    internal static bool SlimeAiGate => preferences.GetEntry<bool>("slime_ai_gate").Value;
+
+    /// <summary>
+    /// Gets a value indicating whether upgrades are shared
+    /// </summary>
+    internal static bool SeparateUpgrades => preferences.GetEntry<bool>("separate_upgrades").Value;
+
+    
+    // Voice chat stuff
+    internal static bool VoiceEnabled => preferences.GetEntry<bool>("voice_enabled").Value;
+    internal static bool VoiceOpenMic => preferences.GetEntry<bool>("voice_open_mic").Value;
+    internal static string VoiceDevice => preferences.GetEntry<string>("voice_device").Value;
+    internal static float VoiceInputGain => Math.Clamp(preferences.GetEntry<float>("voice_input_gain").Value, 0.5f, 3f);
+    internal static float VoiceOutputVolume => Math.Clamp(preferences.GetEntry<float>("voice_output_volume").Value, 0f, 2f);
+    internal static float VoiceThreshold => Math.Clamp(preferences.GetEntry<float>("voice_threshold").Value, 0f, 0.5f);
+    internal static float VoiceRange => Math.Clamp(preferences.GetEntry<float>("voice_range").Value, 5f, 500f);
+    internal static bool VoiceProximity => preferences.GetEntry<bool>("voice_proximity").Value;
+    internal static bool VoiceIndicatorShown => preferences.GetEntry<bool>("voice_indicator").Value;
+
+    // Host stuff
     internal static string SavedConnectPort => preferences.GetEntry<string>("recent_port").Value;
     internal static string SavedConnectIP => preferences.GetEntry<string>("recent_ip").Value;
     internal static string SavedHostPort => preferences.GetEntry<string>("host_port").Value;
@@ -123,28 +171,31 @@ public sealed class Main : StarlightExpansionV01
     // internal static bool RemoteGadgetPreviewShaders => preferences.GetEntry<bool>("remote_gadget_preview_shaders").Value;
     internal static bool RemoteGadgetPreviewShaders = false;
 
-    // Made this because of a bug in the server handler of ActorSpawnPacket where TrySpawnNetworkActor
-    // was given `packet.Type` instead of `packet.ActorType` causing it to always be RockPlort (persistent id 25)
     internal static bool RockPlortBug => preferences.GetEntry<bool>("the_rock_plorts_are_coming").Value;
 
     /// <inheritdoc/>
     public override void OnLateInitialize()
     {
         preferences = MelonPreferences.CreateCategory("SR2MP");
-        preferences.CreateEntry("username", "Player", is_hidden: true);
-        preferences.CreateEntry("username_color", "FFFFFF", is_hidden: true);
-        preferences.CreateEntry("allow_cheats", false, is_hidden: true);
+
+        void Hidden<T>(string key, T value) => preferences.CreateEntry(key, value, is_hidden: true);
+
+        void Shown<T>(string key, T value, string label) => preferences.CreateEntry(key, value, display_name: label);
+
+        Hidden("username", "Player");
+        Hidden("username_color", "FFFFFF");
+        Hidden("allow_cheats", false);
         preferences.CreateEntry("streamer_mode", false, display_name: "Streamer Mode");
         preferences.CreateEntry("disable_achievements", true, display_name: "Disable Achievements");
 
         preferences.CreateEntry("recent_port", string.Empty, is_hidden: true);
         preferences.CreateEntry("recent_ip", string.Empty, is_hidden: true);
-        preferences.CreateEntry("host_port", "1919", is_hidden: true);
+        Hidden("host_port", "1919");
         preferences.CreateEntry("firewall_exceptions", string.Empty, is_hidden: true);
 
         Firewall.Initialize(preferences.GetEntry<string>("firewall_exceptions"));
 
-        preferences.CreateEntry("packet_size_log", false, display_name: "Packet Size Logging");
+        Shown("packet_size_log", false, "Packet Size Logging");
         preferences.CreateEntry("packet_ack_log", true, display_name: "Packet Acknowledge Logging");
         // preferences.CreateEntry("remote_gadget_preview_shaders", false, display_name: "Remote Gadget Preview Hologram Shader");
 
@@ -153,17 +204,44 @@ public sealed class Main : StarlightExpansionV01
         preferences.CreateEntry("save_backup_count", 10, display_name: "Save Backups To Keep (per save)");
         preferences.CreateEntry("save_backup_disable_forced", false, display_name: "Also Skip Host & Connect Backups (not recommended)");
 
-        preferences.CreateEntry("internal_setup_ui_new_new", true, is_hidden: true);
+        preferences.CreateEntry("slime_ai_gate", true, display_name: "Slime AI Only On The Owner (turn off if slimes look lifeless)");
+        preferences.CreateEntry("separate_upgrades", false, display_name: "Separate Player Upgrades (host setting)");
+        preferences.CreateEntry("world_name", string.Empty, display_name: "Name shown in the server browser (empty = your name's world)");
 
-        preferences.CreateEntry("the_rock_plorts_are_coming", false,
+        preferences.CreateEntry("voice_enabled", true, display_name: "Voice Chat");
+        preferences.CreateEntry("voice_open_mic", false, is_hidden: true);
+        preferences.CreateEntry("voice_device", string.Empty, is_hidden: true);
+        preferences.CreateEntry("voice_input_gain", 1.5f, is_hidden: true);
+        preferences.CreateEntry("voice_output_volume", 1f, is_hidden: true);
+        preferences.CreateEntry("voice_threshold", 0.02f, is_hidden: true);
+        preferences.CreateEntry("voice_range", 40f, is_hidden: true);
+        preferences.CreateEntry("voice_proximity", true, is_hidden: true);
+        preferences.CreateEntry("voice_indicator", true, is_hidden: true);
+
+        preferences.CreateEntry("internal_setup_ui_new_new", true, is_hidden: true);
+        Hidden("license_notice_shown", false);
+
+        preferences.CreateEntry(identifier: "the_rock_plorts_are_coming", default_value: false,
             display_name: "<color=#ff0000>The rock plorts are coming</color> <alpha=#66>(Rock Plort Mode), BREAKS SAVES!");
         
         preferences.CreateEntry("allow_ringtail", false);
+        preferences.CreateEntry("sync_radiants", false, display_name: "Sync Radiant Slimes (lost-and-found, rarity)");
 
         InsertLicenseFiles();
+        ShowLicenseNotice();
 
         Client = new SR2MPClient();
         Server = new SR2MPServer();
+    }
+
+    private static void ShowLicenseNotice()
+    {
+        if (preferences.GetEntry<bool>("license_notice_shown").Value) return;
+
+        SrLogger.LogMessage("Ranching Together is licensed under the Ranching Together Source-Viewable License, version 1 (RT-SVL-1)");
+        SrLogger.LogMessage("The online features (join codes, server browser) additionally need you to accept the Terms of Service and Privacy Policy in-game");
+
+        StoreConfigValue("license_notice_shown", true);
     }
 
     /// <inheritdoc/>
@@ -192,22 +270,26 @@ public sealed class Main : StarlightExpansionV01
                 MainThreadDispatcher.Initialize();
                 DiscordRPCManager.Initialize();
                 VacuumModificationsIntegration.Initialize();
+                VoiceRunner.Publish();
 
                 var forceTimeScale = new GameObject("SR2MP_TimeScale").AddComponent<ForceTimeScale>();
                 Object.DontDestroyOnLoad(forceTimeScale.gameObject);
 
-                var ui = new GameObject("SR2MP_UI").AddComponent<MultiplayerUI>();
-                Object.DontDestroyOnLoad(ui.gameObject);
+                var ui = new GameObject("SR2MP_UI").AddComponent<ChatOverlay>();
+                Object.DontDestroyOnLoad(ui);
 
-                Server.OnServerStarted += () => CheatsEnabled = AllowCheats;
+                Server.OnServerStarted += () =>
+                {
+                    CheatsEnabled = AllowCheats;
+                    SessionSettings.AdoptHostPreferences();
+                };
 
                 Application.quitting += new Action(() =>
                 {
                     DiscordRPCManager.Shutdown();
-                    if (Server.IsRunning)
-                        Server.Close();
-                    if (Client.IsConnected)
-                        Client.Disconnect();
+
+                    if (Server.IsRunning) Server.Close();
+                    else if (Client.IsConnected) Client.Disconnect();
                 });
 
                 PlayerManager.OnPlayerAdded += _ => DiscordRPCManager.UpdatePresence();
@@ -220,27 +302,57 @@ public sealed class Main : StarlightExpansionV01
         }
     }
 
-    /// <inheritdoc/>
     public override void AfterGameContext(GameContext gameContext)
     {
         ActorManager.Initialize(gameContext);
-        NetworkSceneManager.Initialize(gameContext);
+        NetworkSceneManager.BuildTables(gameContext);
         NetworkAmmoManager.Initialize();
         NetworkDroneManager.Initialize();
         NetworkEventManager.Initialize();
         NetworkTreasurePodManager.Initialize();
     }
 
-    internal static void SetConfigValue<T>(string key, T value)
+    public override void AfterSaveDirector(AutoSaveDirector saveDirector) => MultiplayerMenuButtons.Publish();
+
+    public override RootSave? OnSaveCustomSaveData(SavingGameSessionData savingGameSessionData)
+    {
+        if (!PlayerStateManager.HasStoredPlayers)
+            return null;
+
+        var save = new MultiplayerSaveData();
+        PlayerStateManager.WriteInto(save);
+
+        return save;
+    }
+
+    public override void OnEarlyCustomSaveDataReceived(RootSave saveRoot, LoadingGameSessionData loadingGameSessionData)
+    {
+        if (saveRoot is MultiplayerSaveData multiplayerSave)
+            PlayerStateManager.LoadFrom(multiplayerSave);
+        else
+            PlayerStateManager.Forget();
+    }
+
+    public override void OnEarlyNoCustomSaveDataReceived(LoadingGameSessionData loadingGameSessionData)
+        => PlayerStateManager.Forget();
+
+    internal static void StoreConfigValue<T>(string key, T value)
     {
         preferences.GetEntry<T>(key).Value = value;
-        MelonPreferences.Save();
+
+        preferences.SaveToFile(printmsg: false);
     }
 
     private static void LoadBundledAssemblies()
     {
         LoadBundledAssemblyResource("DiscordRPC");
         LoadBundledAssemblyResource("SharpOpenNat");
+
+        LoadBundledAssemblyResource("NAudio.Core");
+        LoadBundledAssemblyResource("NAudio.WinMM");
+        LoadBundledAssemblyResource("NAudio.Wasapi");
+
+        LoadBundledAssemblyResource("Concentus");
     }
 
     private static void LoadBundledAssemblyResource(string resourceName)
@@ -276,6 +388,7 @@ public sealed class Main : StarlightExpansionV01
     {
         InsertLicenseFile("DiscordRPC");
         InsertLicenseFile("SharpOpenNat");
+        InsertLicenseFile("NAudio");
     }
 
     private static void InsertLicenseFile(string resourceName)
@@ -341,51 +454,7 @@ public sealed class Main : StarlightExpansionV01
         PlayerPrefab.AddComponent<NetworkPlayerFootstep>().SpawnAtTransform = footstepFX.transform;
 
         Object.DontDestroyOnLoad(PlayerPrefab);
-        
-        PlayerCompassPrefab = new GameObject("PlayerCompassMarker");
-        PlayerCompassPrefab.SetActive(false);
-        PlayerCompassPrefab.transform.localPosition = Vector3.zero;
-        PlayerCompassPrefab.transform.localRotation = Quaternion.identity;
-        PlayerCompassPrefab.transform.localScale = Vector3.one;
-        PlayerCompassPrefab.AddComponent<Image>().sprite = EmbeddedResourceEUtil.LoadSprite("Assets.PlayerMarker.png").CopyWithoutMipmaps();
-        var rectTransform = PlayerCompassPrefab.GetComponent<RectTransform>();
-        rectTransform.anchorMin = new Vector2(0.5f, 0.0f);
-        rectTransform.anchorMax = new Vector2(0.5f, 0.0f);
-        rectTransform.sizeDelta = new Vector2Int(32, 32);
-        PlayerMapPrefab = Object.Instantiate(PlayerCompassPrefab);
-        PlayerMapPrefab.name = "PlayerMapMarker";
-        var label = new GameObject("NameLabel")
-        {
-            transform =
-            {
-                parent = PlayerCompassPrefab.transform,
-                localPosition = Vector3.down * 40f,
-                localScale = Vector3.one * 0.585f
-            }
-        };
-        var gui = label.AddComponent<TextMeshProUGUI>();
-        gui.alignment = TextAlignmentOptions.Center;
-        gui.font = GetFont("Runsell Type - HemispheresCaps2 (Latin)");
-        gui.overflowMode = TextOverflowModes.Overflow;
-        gui.enableWordWrapping = false;
 
-        var distanceLabel = new GameObject("DistanceLabel")
-        {
-            transform =
-            {
-                parent = PlayerCompassPrefab.transform,
-                localPosition = Vector3.down * 55f,
-                localScale = Vector3.one * 0.45f
-            }
-        };
-        var distanceGui = distanceLabel.AddComponent<TextMeshProUGUI>();
-        distanceGui.alignment = TextAlignmentOptions.Center;
-        distanceGui.font = GetFont("Runsell Type - HemispheresCaps2 (Latin)");
-        distanceGui.overflowMode = TextOverflowModes.Overflow;
-        distanceGui.enableWordWrapping = false;
-        distanceGui.SetText("(0m)");
-
-        Object.DontDestroyOnLoad(PlayerCompassPrefab);
+        (CompassMarkerPrefab, MapMarkerPrefab) = MarkerPrefabs.Build();
     }
-    private static TMP_FontAsset GetFont(string fontName) => Resources.FindObjectsOfTypeAll<TMP_FontAsset>().FirstOrDefault(x => x.name == fontName)!;
 }

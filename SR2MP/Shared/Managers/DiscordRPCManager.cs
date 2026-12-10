@@ -22,8 +22,7 @@ internal static class DiscordRPCManager
         LabyrinthCore,
         MainMenu,
 
-        // Introduce at like, 0.4 or 1.0.?
-        FinalBoss,
+        BossFight,
         Ending
     }
 
@@ -47,7 +46,7 @@ internal static class DiscordRPCManager
             {Zone.LabyrinthHub, "Staring at the Impossible Sky"},
             {Zone.LabyrinthCore, "Inspecting the Core"},
             {Zone.MainMenu, "Getting ready for adventures!"},
-            {Zone.FinalBoss, "||Fighting the *Final Boss*||..."}, // i guess we using markdown now
+            {Zone.BossFight, "Fighting.. something"},
             {Zone.Ending, "Relaxing after the end"}
         });
 
@@ -89,7 +88,7 @@ internal static class DiscordRPCManager
             {Zone.LabyrinthDreamland, "dreamland"},
             {Zone.LabyrinthCore, "core"},
             {Zone.MainMenu, "mainmenu"},
-            {Zone.FinalBoss, "battle"},
+            {Zone.BossFight, "battle"},
             {Zone.Ending, "ending"}
         });
 
@@ -113,8 +112,8 @@ internal static class DiscordRPCManager
 
     public static ZoneDefinition? currentZone;
 
-    public static bool IsInEndingCutscene => SystemContext.Instance.SceneLoader._currentSceneGroup?.name == "OutroSequence";
-    public static bool IsFightingFinalBoss => BossFightController.Instance?._bossFightIsActive == true;
+    public static bool IsInOutro => SystemContext.Instance.SceneLoader._currentSceneGroup?.name.Equals("OutroSequence") == true;
+    public static bool IsInBossFight => BossFightController.Instance is { _bossFightIsActive: true };
 
     internal static void UpdatePresence()
     {
@@ -128,13 +127,10 @@ internal static class DiscordRPCManager
             : DetailsStringOffline;
         var currentLocation = currentZone ? (DefinitionToZone.TryGetValue(currentZone!.name, out var zone) ? zone : Zone.Unknown) : Zone.MainMenu;
 
-        if (IsFightingFinalBoss)
-            currentLocation = Zone.FinalBoss;
-        if (IsInEndingCutscene)
-            currentLocation = Zone.Ending;
+        if (IsInBossFight) currentLocation = Zone.BossFight;
+        if (IsInOutro) currentLocation = Zone.Ending;
 
-        var status = ZoneToStatus[currentLocation];
-        var icon = ZoneToIcon[currentLocation];
+        var (status, icon) = (ZoneToStatus[currentLocation], ZoneToIcon[currentLocation]);
 
         rpcClient?.SetPresence(new RichPresence
         {

@@ -36,14 +36,14 @@ public static class GlobalVariables
     public static bool CheatsEnabled { get; internal set; }
 
     /// <summary>
-    /// Gets or sets the Unity GameObject prefab used for the <see cref="NetworkPlayer"/> compass marker.
+    /// The prefab a <see cref="NetworkPlayer"/> is shown with on the compass
     /// </summary>
-    public static GameObject PlayerCompassPrefab  { get; internal set; }
+    public static GameObject CompassMarkerPrefab  { get; internal set; }
     
     /// <summary>
-    /// Gets or sets the Unity GameObject prefab used for the <see cref="NetworkPlayer"/> map marker.
+    /// The prefab a <see cref="NetworkPlayer"/> is shown with on the map
     /// </summary>
-    public static GameObject PlayerMapPrefab  { get; internal set; }
+    public static GameObject MapMarkerPrefab  { get; internal set; }
     
     /// <summary>
     /// Gets or sets the base Unity GameObject prefab used for instantiating remote players.
@@ -81,11 +81,18 @@ public static class GlobalVariables
                 ? Main.Client.PlayerId
                 : string.Empty);
 
-    internal static (float Current, float Previous)[]? MarketPricesArray => SceneContext.Instance
-        ? Array.ConvertAll<PriceDictionary.Entry, (float Current, float Previous)>(
-            SceneContext.Instance.PlortEconomyDirector._currValueMap._entries,
-            entry => (entry.value?.CurrValue ?? 0f, entry.value?.PrevValue ?? 0f))
-        : null;
+    internal static (float Current, float Previous)[]? CurrentPlortPrices
+    {
+        get
+        {
+            if (!SceneContext.Instance) return null;
+
+            var entries = SceneContext.Instance.PlortEconomyDirector._currValueMap._entries;
+
+            return Array.ConvertAll<PriceDictionary.Entry, (float Current, float Previous)>(entries,
+                entry => (entry.value?.CurrValue ?? 0f, entry.value?.PrevValue ?? 0f));
+        }
+    }
 
     /// <summary>
     /// Gets or sets the currently active Market UI instance.
@@ -97,7 +104,8 @@ public static class GlobalVariables
     /// <summary>
     /// The dictionary key representing the event of fog being revealed on the map.
     /// </summary>
-    public const string MapEventKey = "fogRevealed";
+    public const string FogRevealedKey = "fogRevealed";
+    public const string ZoneUnlockedKey = "zoneUnlocked";
     
     /// <summary>
     /// The dictionary key representing the event of a gordo slime bursting.
@@ -135,6 +143,11 @@ public static class GlobalVariables
     /// Gets the current game state model from the active scene context.
     /// </summary>
     public static GameModel GameState => SceneContext.Instance.GameModel;
+
+    /// <summary>
+    /// Gets a value indicating whether a loaded save is currently backing <see cref="GameState"/>
+    /// </summary>
+    public static bool GameStateLoaded => SceneContext.Instance && SceneContext.Instance.GameModel != null;
     
-    internal static readonly Dictionary<string, MarkerTransform> PlayerMarkerTransforms = new();
+    internal static readonly Dictionary<string, MarkerTransform> MarkersByPlayer = new();
 }

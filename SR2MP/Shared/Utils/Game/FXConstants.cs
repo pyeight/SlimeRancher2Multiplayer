@@ -64,7 +64,7 @@ internal static class FXConstants
         { WorldFXType.SellPlort, false },
         { WorldFXType.GordoFoodEaten, false },
         { WorldFXType.FavoriteFoodEaten, false },
-        { WorldFXType.Incinerate, false },
+        { WorldFXType.Incinerated, false },
         { WorldFXType.WaterSplash, false },
 
         { WorldFXType.BuyPlot, true },
@@ -72,10 +72,10 @@ internal static class FXConstants
         { WorldFXType.SellPlortSound, true },
         { WorldFXType.SellPlortDroneSound, true },
         { WorldFXType.GordoFoodEatenSound, true },
-        { WorldFXType.RegularEatenSound, true },
-        { WorldFXType.HenEatenSound, true },
-        { WorldFXType.IncinerateSound, true },
-        { WorldFXType.IncinerateHenSound, true }
+        { WorldFXType.PlainFoodEatenSound, true },
+        { WorldFXType.ChickenEatenSound, true },
+        { WorldFXType.IncineratedSound, true },
+        { WorldFXType.IncineratedChickenSound, true }
     });
     public static readonly ReadOnlyDictionary<WorldFXType, bool> DoesWorldSoundLoopDictionary = new(new Dictionary<WorldFXType, bool>
     {
@@ -84,10 +84,10 @@ internal static class FXConstants
         { WorldFXType.SellPlortSound, false },
         { WorldFXType.SellPlortDroneSound, false },
         { WorldFXType.GordoFoodEatenSound, false },
-        { WorldFXType.RegularEatenSound, false },
-        { WorldFXType.HenEatenSound, false },
-        { WorldFXType.IncinerateSound, false },
-        { WorldFXType.IncinerateHenSound, false }
+        { WorldFXType.PlainFoodEatenSound, false },
+        { WorldFXType.ChickenEatenSound, false },
+        { WorldFXType.IncineratedSound, false },
+        { WorldFXType.IncineratedChickenSound, false }
     });
     public static readonly ReadOnlyDictionary<WorldFXType, float> WorldSoundVolumeDictionary = new(new Dictionary<WorldFXType, float>
     {
@@ -96,10 +96,10 @@ internal static class FXConstants
         { WorldFXType.SellPlortSound, 0.8f },
         { WorldFXType.SellPlortDroneSound, 1f },
         { WorldFXType.GordoFoodEatenSound, 1f },
-        { WorldFXType.RegularEatenSound, 1f },
-        { WorldFXType.HenEatenSound, 1f },
-        { WorldFXType.IncinerateSound, 1f },
-        { WorldFXType.IncinerateHenSound, 1f }
+        { WorldFXType.PlainFoodEatenSound, 1f },
+        { WorldFXType.ChickenEatenSound, 1f },
+        { WorldFXType.IncineratedSound, 1f },
+        { WorldFXType.IncineratedChickenSound, 1f }
     });
     public static readonly ReadOnlyDictionary<WorldFXType, bool> ShouldWorldSoundBeTransientDictionary = new(new Dictionary<WorldFXType, bool>
     {
@@ -108,10 +108,10 @@ internal static class FXConstants
         { WorldFXType.SellPlortSound, true },
         { WorldFXType.SellPlortDroneSound, true },
         { WorldFXType.GordoFoodEatenSound, true },
-        { WorldFXType.RegularEatenSound, true },
-        { WorldFXType.HenEatenSound, true },
-        { WorldFXType.IncinerateSound, true },
-        { WorldFXType.IncinerateHenSound, true }
+        { WorldFXType.PlainFoodEatenSound, true },
+        { WorldFXType.ChickenEatenSound, true },
+        { WorldFXType.IncineratedSound, true },
+        { WorldFXType.IncineratedChickenSound, true }
     });
 
     #endregion
