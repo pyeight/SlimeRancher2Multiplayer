@@ -17,11 +17,6 @@ internal sealed class NetworkGarden : MonoBehaviour
     private bool claimOnReady;
     private bool locallyOwned;
     private bool vanillaAllowSpawningInFastForwarding;
-    private float lastActivityTime;
-
-    private const float TakeoverDelayMin = 12f;
-    private const float TakeoverDelayMax = 16f;
-    private readonly float takeoverDelay = UnityEngine.Random.Range(TakeoverDelayMin, TakeoverDelayMax);
 
     private double cachedNextSpawnTime;
     private float cachedStoredWater;
@@ -60,7 +55,9 @@ internal sealed class NetworkGarden : MonoBehaviour
     }
 
     public bool IsHibernated { get; private set; }
-    private string CurrentOwnerId { get; set; } = string.Empty;
+
+    internal float HoldUntil { get; set; }
+    private string CurrentOwnerId => Id is { } id ? NetworkGardenManager.Owners.OwnerOf(id) : string.Empty;
 
     public bool LocallyOwned
     {
@@ -91,17 +88,8 @@ internal sealed class NetworkGarden : MonoBehaviour
             vanillaAllowSpawningInFastForwarding = garden._allowSpawningInFastForwarding;
 
         IsHibernated = false;
-        lastActivityTime = UnityEngine.Time.time;
 
-        if (Main.Server.IsRunning)
-        {
-            CurrentOwnerId = LocalID;
-            LocallyOwned = true;
-        }
-        else
-        {
-            LocallyOwned = false;
-        }
+        LocallyOwned = Main.Server.IsRunning;
     }
 
     public void Start()
@@ -114,21 +102,10 @@ internal sealed class NetworkGarden : MonoBehaviour
         if (!Main.Server.IsRunning && !Main.Client.IsConnected)
             return;
 
-        if (!registered)
-        {
+        if (!registered && UnityEngine.Time.unscaledTime >= HoldUntil)
             TryRegister();
-            return;
-        }
-
-        if (LocallyOwned || IsHibernated)
-            return;
-
-        if (UnityEngine.Time.time - lastActivityTime < takeoverDelay)
-            return;
-        
-        SrLogger.LogGarden($"Garden '{Id}' silent for {takeoverDelay:F0}s, taking over");
-        TakeOwnership();
     }
+
     private void TryRegister()
     {
         if (garden == null || string.IsNullOrEmpty(Id) || garden._model == null)
@@ -153,9 +130,8 @@ internal sealed class NetworkGarden : MonoBehaviour
 
     internal void TakeOwnership(bool broadcast = true)
     {
-        CurrentOwnerId = LocalID;
+        NetworkGardenManager.Owners.Change(Id!, LocalID);
         LocallyOwned = true;
-        lastActivityTime = UnityEngine.Time.time;
 
         SrLogger.LogGarden($"Garden '{Id}' claimed by '{LocalID}' (broadcast={broadcast}, nextSpawnTime={garden?._model?.nextSpawnTime})");
 
@@ -167,9 +143,7 @@ internal sealed class NetworkGarden : MonoBehaviour
     
     internal void SetOwner(string ownerId)
     {
-        CurrentOwnerId = ownerId;
         LocallyOwned = ownerId == LocalID && !IsHibernated;
-        lastActivityTime = UnityEngine.Time.time;
 
         SrLogger.LogGarden($"Garden '{Id}' owner set to '{ownerId}' (locallyOwned={LocallyOwned})");
     }
@@ -187,8 +161,6 @@ internal sealed class NetworkGarden : MonoBehaviour
     
     internal void OnOwnerReleased()
     {
-        CurrentOwnerId = string.Empty;
-
         if (!IsHibernated && registered)
         {
             SrLogger.LogGarden($"Garden '{Id}' released by owner, taking over");
@@ -203,7 +175,6 @@ internal sealed class NetworkGarden : MonoBehaviour
     internal void ResetToVanilla()
     {
         locallyOwned = false;
-        CurrentOwnerId = string.Empty;
 
         if (garden != null)
         {
@@ -255,29 +226,29 @@ internal sealed class NetworkGarden : MonoBehaviour
             NetworkGardenManager.QueueFinalState(this);
             LocallyOwned = false;
 
-            // So others can take over immediately without having to wait the delay
             NetworkGardenManager.BroadcastRelease(Id!);
             SrLogger.LogGarden($"Garden '{Id}' released on hibernation");
-            // CurrentOwnerId stays ours, if nobody claims it while we're away,
-            // we resume simulation once its loaded again.
         }
         else
         {
             RestoreCachedState();
-            lastActivityTime = UnityEngine.Time.time;
+
+            if (!registered) return;
 
             if (CurrentOwnerId == LocalID)
             {
                 LocallyOwned = true;
-                SrLogger.LogGarden($"Garden '{Id}' ownership resumed on wake");
+            }
+            else if (CurrentOwnerId.Length == 0)
+            {
+                SrLogger.LogGarden($"Garden '{Id}' woke with no owner, taking over");
+                TakeOwnership();
             }
         }
     }
 
     public void ApplyUpdate(double nextSpawnTime, float storedWater, bool nextSpawnRipens)
     {
-        lastActivityTime = UnityEngine.Time.time;
-
         if (LocallyOwned)
             return;
 

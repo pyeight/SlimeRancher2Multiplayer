@@ -10,67 +10,89 @@ internal partial class InitialActorsPacket
 {
     internal enum ActorType : byte
     {
-        Basic = 0,
-        
-        // Main Actors
-        Plort = 1,
-        Slime = 2,
-        Resource = 3,
-        Chicken = 4,
-        Sprinkle = 5,
-        
-        // Gadgets
-        Gadget = 6,
-        LinkedGadget = 7,
-        LinkedGadgetWithAmmo = 8,
-        
-        // Drones
-        DroneStation = 9,
-    } 
-    
-    private static Dictionary<ActorType, Type> actorTypes = new(ActorTypeComparer.Instance)
+        Basic,
+        Plort,
+        Slime,
+        Resource,
+        Chicken,
+        Sprinkle,
+        Gadget,
+        LinkedGadget,
+        LinkedGadgetWithAmmo,
+        DroneStation,
+    }
+
+    private static readonly Dictionary<ActorType, Func<ActorBase>> Factories = new(KindComparer.Shared)
     {
-        { ActorType.Basic,                typeof(ActorBase) }, 
-        
-        { ActorType.Slime,                typeof(Slime) },
-        { ActorType.Plort,                typeof(Plort) },
-        { ActorType.Resource,             typeof(Resource) },
-        { ActorType.Sprinkle,             typeof(Sprinkle) },
-        
-        { ActorType.Gadget,               typeof(Gadget) },
-        { ActorType.LinkedGadget,         typeof(LinkedGadget) },
-        { ActorType.LinkedGadgetWithAmmo, typeof(LinkedAmmoGadget) },
-        
-        { ActorType.DroneStation,         typeof(DroneStation) },
+        [ActorType.Basic]                = () => new ActorBase(),
+        [ActorType.Slime]                = () => new Slime(),
+        [ActorType.Plort]                = () => new Plort(),
+        [ActorType.Resource]             = () => new Resource(),
+        [ActorType.Sprinkle]             = () => new Sprinkle(),
+        [ActorType.Gadget]               = () => new Gadget(),
+        [ActorType.LinkedGadget]         = () => new LinkedGadget(),
+        [ActorType.LinkedGadgetWithAmmo] = () => new AmmoLinkedGadget(),
+        [ActorType.DroneStation]         = () => new DroneStation(),
     };
+
+    private static ActorBase Create(ActorType kind)
+        => Factories.TryGetValue(kind, out var make)
+            ? make()
+            : throw new InvalidDataException($"Unknown actor record {kind}");
 
     internal class ActorBase : INetObject
     {
         public long ActorId;
-        public Vector3 Position;
-        public Quaternion Rotation;
         public int ActorTypeId;
         public int Scene;
-        
+        public Vector3 Position;
+        public Quaternion Rotation;
+
+        public string OwnerId = string.Empty;
+
+        /// <summary>
+        /// How many times it has changed hands
+        /// </summary>
+        public int OwnerNumber;
+
+        private int ownerSlot;
+
         protected virtual ActorType Type => ActorType.Basic;
-        
-        public virtual void Serialise(PacketWriter writer)
+
+        protected virtual void Fields(FieldWire io)
         {
-            writer.WriteEnum(Type);
-            writer.WriteVector3(Position);
-            writer.WriteQuaternion(Rotation);
-            writer.WritePackedLong(ActorId);
-            writer.WritePackedInt(ActorTypeId);
-            writer.WritePackedInt(Scene);
+            io.PackedLong(ref ActorId);
+            io.PackedInt(ref ActorTypeId);
+            io.PackedInt(ref Scene);
+            io.Vector(ref Position);
+            io.Rotation(ref Rotation);
+            io.PackedInt(ref ownerSlot);
+            io.PackedInt(ref OwnerNumber);
         }
-        
-        public virtual void Deserialise(PacketReader reader)
+
+        public void Serialise(PacketWriter sink)
         {
-            Position = reader.ReadVector3();
-            Rotation = reader.ReadQuaternion();
-            ActorId = reader.ReadPackedLong();
-            ActorTypeId = reader.ReadPackedInt();
-            Scene = reader.ReadPackedInt();
+            sink.WriteEnum(Type);
+
+            ownerSlot = Net.PlayerIndex.SlotOf(OwnerId) is { } slot ? slot + 1 : 0;
+
+            var position = Position;
+            var rotation = Rotation;
+            SR2MP.Api.Coordinates.Out(ref Position, ref Rotation);
+
+            Fields(new FieldWire(sink));
+
+            Position = position;
+            Rotation = rotation;
+        }
+
+        public void Deserialise(PacketReader reader)
+        {
+            Fields(new FieldWire(reader));
+
+            OwnerId = ownerSlot > 0 ? Net.PlayerIndex.IdOf((ushort)(ownerSlot - 1)) ?? string.Empty : string.Empty;
+
+            SR2MP.Api.Coordinates.In(ref Position, ref Rotation);
         }
     }
     
@@ -78,16 +100,10 @@ internal partial class InitialActorsPacket
     {
         public double DestroyTime;
         
-        public override void Serialise(PacketWriter writer)
+        protected override void Fields(FieldWire io)
         {
-            base.Serialise(writer);
-            writer.WriteDouble(DestroyTime);
-        }
-        
-        public override void Deserialise(PacketReader reader)
-        {
-            base.Deserialise(reader);
-            DestroyTime = reader.ReadDouble();
+            base.Fields(io);
+            io.Double(ref DestroyTime);
         }
     }
     
@@ -96,29 +112,19 @@ internal partial class InitialActorsPacket
         public float4 Emotions;
         public bool Sleeping;
         public int Radiancy;
-        public SlimeAppearance.AppearanceSaveSet FirstAppearance;
-        public SlimeAppearance.AppearanceSaveSet SecondAppearance;
+        public SlimeAppearance.AppearanceSaveSet PrimaryAppearance;
+        public SlimeAppearance.AppearanceSaveSet SecondaryAppearance;
 
         protected override ActorType Type => ActorType.Slime;
 
-        public override void Serialise(PacketWriter writer)
+        protected override void Fields(FieldWire io)
         {
-            base.Serialise(writer);
-            writer.WriteFloat4(Emotions);
-            writer.WriteBool(Sleeping);
-            writer.WritePackedInt(Radiancy);
-            writer.WritePackedEnum(FirstAppearance);
-            writer.WritePackedEnum(SecondAppearance);
-        }
-
-        public override void Deserialise(PacketReader reader)
-        {
-            base.Deserialise(reader);
-            Emotions = reader.ReadFloat4();
-            Sleeping = reader.ReadBool();
-            Radiancy = reader.ReadPackedInt();
-            FirstAppearance = reader.ReadPackedEnum<SlimeAppearance.AppearanceSaveSet>();
-            SecondAppearance = reader.ReadPackedEnum<SlimeAppearance.AppearanceSaveSet>();
+            base.Fields(io);
+            io.Flag(ref Sleeping);
+            io.PackedInt(ref Radiancy);
+            io.Quad(ref Emotions);
+            io.PackedKind(ref PrimaryAppearance);
+            io.PackedKind(ref SecondaryAppearance);
         }
     }
     
@@ -129,18 +135,11 @@ internal partial class InitialActorsPacket
         
         protected override ActorType Type => ActorType.Plort;
         
-        public override void Serialise(PacketWriter writer)
+        protected override void Fields(FieldWire io)
         {
-            base.Serialise(writer);
-            writer.WriteBool(Invulnerable);
-            writer.WriteFloat(InvulnerablePeriod);
-        }
-        
-        public override void Deserialise(PacketReader reader)
-        {
-            base.Deserialise(reader);
-            Invulnerable = reader.ReadBool();
-            InvulnerablePeriod = reader.ReadFloat();
+            base.Fields(io);
+            io.Single(ref InvulnerablePeriod);
+            io.Flag(ref Invulnerable);
         }
     }
     
@@ -148,7 +147,6 @@ internal partial class InitialActorsPacket
     {
         public double ProgressTime;
         public ResourceCycle.State ResourceState;
-        
         public int JointIndex = -1;
         public string PlotID = string.Empty;
         public Vector3 SpawnerPosition;
@@ -156,26 +154,15 @@ internal partial class InitialActorsPacket
         
         protected override ActorType Type => ActorType.Resource;
         
-        public override void Serialise(PacketWriter writer)
+        protected override void Fields(FieldWire io)
         {
-            base.Serialise(writer);
-            writer.WriteDouble(ProgressTime);
-            writer.WritePackedEnum(ResourceState);
-            writer.WritePackedInt(JointIndex);
-            writer.WriteString(PlotID);
-            writer.WriteVector3(SpawnerPosition);
-            writer.WriteFloat(Scale);
-        }
-        
-        public override void Deserialise(PacketReader reader)
-        {
-            base.Deserialise(reader);
-            ProgressTime = reader.ReadDouble();
-            ResourceState = reader.ReadPackedEnum<ResourceCycle.State>();
-            JointIndex = reader.ReadPackedInt();
-            PlotID = reader.ReadPooledString()!;
-            SpawnerPosition = reader.ReadVector3();
-            Scale = reader.ReadFloat();
+            base.Fields(io);
+            io.Text(ref PlotID);
+            io.PackedInt(ref JointIndex);
+            io.PackedKind(ref ResourceState);
+            io.Double(ref ProgressTime);
+            io.Vector(ref SpawnerPosition);
+            io.Single(ref Scale);
         }
     }
     
@@ -185,16 +172,10 @@ internal partial class InitialActorsPacket
         
         protected override ActorType Type => ActorType.Sprinkle;
         
-        public override void Serialise(PacketWriter writer)
+        protected override void Fields(FieldWire io)
         {
-            base.Serialise(writer);
-            writer.WriteByte(MaterialIndex);
-        }
-        
-        public override void Deserialise(PacketReader reader)
-        {
-            base.Deserialise(reader);
-            MaterialIndex = reader.ReadByte();
+            base.Fields(io);
+            io.Byte(ref MaterialIndex);
         }
     }
 
@@ -204,16 +185,10 @@ internal partial class InitialActorsPacket
 
         protected override ActorType Type => ActorType.Gadget;
 
-        public override void Serialise(PacketWriter writer)
+        protected override void Fields(FieldWire io)
         {
-            base.Serialise(writer);
-            writer.WriteDouble(ChargeupTime);
-        }
-
-        public override void Deserialise(PacketReader reader)
-        {
-            base.Deserialise(reader);
-            ChargeupTime = reader.ReadDouble();
+            base.Fields(io);
+            io.Double(ref ChargeupTime);
         }
     }
 
@@ -222,103 +197,78 @@ internal partial class InitialActorsPacket
         public long LinkedActorId;
         
         protected override ActorType Type => ActorType.LinkedGadget;
-        
-        public override void Serialise(PacketWriter writer)
+
+        protected override void Fields(FieldWire io)
         {
-            base.Serialise(writer);
-            writer.WritePackedLong(LinkedActorId);
-        }
-        
-        public override void Deserialise(PacketReader reader)
-        {
-            base.Deserialise(reader);
-            LinkedActorId = reader.ReadPackedLong();
+            base.Fields(io);
+            io.PackedLong(ref LinkedActorId);
         }
     }
     
-    internal sealed class LinkedAmmoGadget : LinkedGadget
+    internal sealed class AmmoLinkedGadget : LinkedGadget
     {
-        public NetworkAmmo Ammo;
+        protected override ActorType Type { get; } = ActorType.LinkedGadgetWithAmmo;
         
-        protected override ActorType Type => ActorType.LinkedGadgetWithAmmo;
-        
-        public override void Serialise(PacketWriter writer)
+        public NetworkAmmo Stored;
+
+        protected override void Fields(FieldWire io)
         {
-            base.Serialise(writer);
-            writer.WriteNetObject(Ammo);
-        }
-        
-        public override void Deserialise(PacketReader reader)
-        {
-            base.Deserialise(reader);
-            Ammo = reader.ReadNetObject<NetworkAmmo>();
+            base.Fields(io);
+            io.Object(ref Stored);
         }
     }
-    
+
     internal sealed class DroneStation : Gadget
     {
-        public float Charge;
-        public DroneType DroneType;
-        public bool DroneInStation;
-        public DroneTask Task;
-        public NetworkAmmo Ammo;
+        public float Energy;
+        public DroneType Kind;
+        public bool Docked;
+        public DroneOrders Task;
+        public NetworkAmmo Cargo;
         public string DroneOwnerId = string.Empty;
+        public int DroneOwnerNumber;
 
         protected override ActorType Type => ActorType.DroneStation;
 
-        public override void Serialise(PacketWriter writer)
+        protected override void Fields(FieldWire io)
         {
-            base.Serialise(writer);
-            writer.WriteFloat(Charge);
-            writer.WriteEnum(DroneType);
-            writer.WriteBool(DroneInStation);
-            writer.WriteNetObject(Task);
-            writer.WriteNetObject(Ammo);
-            writer.WriteString(DroneOwnerId);
-        }
-        
-        public override void Deserialise(PacketReader reader)
-        {
-            base.Deserialise(reader);
-            Charge = reader.ReadFloat();
-            DroneType = reader.ReadEnum<DroneType>();
-            DroneInStation = reader.ReadBool();
-            Task = reader.ReadNetObject<DroneTask>();
-            Ammo = reader.ReadNetObject<NetworkAmmo>();
-            DroneOwnerId = reader.ReadPooledString()!;
+            base.Fields(io);
+            io.Text(ref DroneOwnerId);
+            io.PackedInt(ref DroneOwnerNumber);
+            io.Kind(ref Kind);
+            io.Flag(ref Docked);
+            io.Single(ref Energy);
+            io.Object(ref Task);
+            io.Object(ref Cargo);
         }
     }
     
-    internal struct DroneTask : INetObject
+    internal struct DroneOrders : INetObject
     {
-        public int TargetIdent;
-        public DroneTaskTargetType Target;
-        public DroneTaskSinkType Sink;
-        public DroneTaskSourceType Source;
-        
-        public void Serialise(PacketWriter writer)
+        public int TargetTypeId;
+        public DroneTaskTargetType TargetKind;
+        public DroneTaskSinkType SinkKind;
+        public DroneTaskSourceType SourceKind;
+
+        private void Fields(FieldWire io)
         {
-            writer.WriteInt(TargetIdent);
-            writer.WriteEnum(Target);
-            writer.WriteEnum(Sink);
-            writer.WriteEnum(Source);
+            io.Kind(ref SourceKind);
+            io.Kind(ref SinkKind);
+            io.Kind(ref TargetKind);
+            io.Int(ref TargetTypeId);
         }
-        
-        public void Deserialise(PacketReader reader)
-        {
-            TargetIdent = reader.ReadInt();
-            Target = reader.ReadEnum<DroneTaskTargetType>();
-            Sink = reader.ReadEnum<DroneTaskSinkType>();
-            Source = reader.ReadEnum<DroneTaskSourceType>();
-        }
+
+        public void Serialise(PacketWriter writer) => Fields(new FieldWire(writer));
+
+        public void Deserialise(PacketReader reader) => Fields(new FieldWire(reader));
     }
     
-    private sealed class ActorTypeComparer : IEqualityComparer<ActorType>
+    private sealed class KindComparer : IEqualityComparer<ActorType>
     {
-        public static readonly ActorTypeComparer Instance = new();
-        
-        public bool Equals(ActorType x, ActorType y) => x == y;
-        
-        public int GetHashCode(ActorType obj) => (int)obj;
+        public static readonly KindComparer Shared = new();
+
+        public bool Equals(ActorType a, ActorType b) => a == b;
+
+        public int GetHashCode(ActorType kind) => (int)kind;
     }
 }

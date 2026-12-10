@@ -27,9 +27,9 @@ internal sealed class GardenPlantHandler : BasePacketHandler<GardenPlantPacket>
         {
             var actor = ActorManager.ActorTypes[packet.ActorType];
 
-            model.resourceGrowerDefinition =
-                GameContext.Instance.AutoSaveDirector._saveReferenceTranslation._resourceGrowerTranslation.RawLookupDictionary._entries.FirstOrDefault(x =>
-                    x.value._primaryResourceType == actor)!.value;
+            var growers = GameContext.Instance.AutoSaveDirector._saveReferenceTranslation._resourceGrowerTranslation.RawLookupDictionary;
+
+            model.resourceGrowerDefinition = growers._entries.FirstOrDefault(entry => entry.value._primaryResourceType == actor)!.value;
 
             if (!model.gameObj) return true;
             var garden = model.gameObj.GetComponentInChildren<GardenCatcher>();

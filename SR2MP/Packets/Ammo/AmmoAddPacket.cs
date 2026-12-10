@@ -1,31 +1,19 @@
-﻿using SR2MP.Packets.Utils;
+using SR2MP.Packets.Utils;
 
 namespace SR2MP.Packets.Ammo;
 
-internal sealed class AmmoAddPacket : IPacket
+internal sealed class AmmoAddPacket() : FieldPacket(PacketType.AmmoAdd, NetworkChannel.Ammo)
 {
     public int Identifiable;
     public int Count;
-    public bool Radiant;
+    public bool WasRadiant;
     public string? ID;
 
-    public PacketType Type => PacketType.AmmoAdd;
-    public PacketReliability Reliability => PacketReliability.Reliable;
-    public NetworkChannel Channel => NetworkChannel.Ammo;
-
-    public void Serialise(PacketWriter writer)
+    protected override void Fields(FieldWire io)
     {
-        writer.WritePackedInt(Identifiable);
-        writer.WritePackedInt(Count);
-        writer.WritePackedBool(Radiant);
-        writer.WriteString(ID);
-    }
-
-    public void Deserialise(PacketReader reader)
-    {
-        Identifiable = reader.ReadPackedInt();
-        Count = reader.ReadPackedInt();
-        Radiant = reader.ReadPackedBool();
-        ID = reader.ReadPooledString();
+        io.PackedInt(ref Identifiable);
+        io.PackedInt(ref Count);
+        io.PackedFlag(ref WasRadiant);
+        io.MaybeText(ref ID);
     }
 }

@@ -1,7 +1,8 @@
+using System.Collections;
+using Il2CppInterop.Runtime.Attributes;
 using Il2CppMonomiPark.SlimeRancher.Drone;
 using Il2CppMonomiPark.SlimeRancher.Regions;
 using JetBrains.Annotations;
-using SR2MP.Packets.Drone;
 using SR2MP.Shared.Managers;
 using SR2MP.Shared.Utils;
 using Starlight.Storage;
@@ -21,8 +22,14 @@ internal sealed partial class NetworkDrone : MonoBehaviour
 
     public bool LocallyOwned { get; set; }
     public bool IsHibernated { get; private set; }
-    public string CurrentOwnerId { get; set; } = string.Empty;
-    public string CachedOwnerID { get; set; } = string.Empty;
+    public string CurrentOwnerId => NetworkDroneManager.Owners.OwnerOf(StationId);
+
+    /// <summary>
+    /// Whether another player owns the drone and is still sending updates
+    /// </summary>
+    public bool HasLiveOwner => !string.IsNullOrEmpty(CurrentOwnerId)
+                                && CurrentOwnerId != LocalID
+                                && PlayerManager.CheckPlayerExists(CurrentOwnerId);
 
     private long stationId;
     private bool registered;
@@ -59,9 +66,6 @@ internal sealed partial class NetworkDrone : MonoBehaviour
 
         LocallyOwned = Main.Server.IsRunning;
         cachedLocallyOwned = LocallyOwned;
-
-        if (Main.Server.IsRunning)
-            CurrentOwnerId = Main.Server.PlayerId;
     }
 
     public void Start()
@@ -105,26 +109,22 @@ internal sealed partial class NetworkDrone : MonoBehaviour
             SetupHibernationEvent();
         }
 
-        if (NetworkDroneManager.PendingOwners.Remove(StationId, out var knownOwner))
+        var knownOwner = CurrentOwnerId;
+
+        if (knownOwner.Length > 0)
         {
-            CurrentOwnerId = knownOwner;
             LocallyOwned = knownOwner == LocalID;
             pendingInitialClaim = false;
         }
-        else if (NetworkDroneManager.CachedOwners.TryGetValue(StationId, out var cachedOwner) &&
-                 !string.IsNullOrEmpty(cachedOwner))
+        else if (Main.Server.IsRunning)
         {
-            CurrentOwnerId = cachedOwner;
-            LocallyOwned = cachedOwner == LocalID;
-            pendingInitialClaim = false;
+            NetworkDroneManager.Owners.Record(StationId, LocalID, 0);
         }
         else if (pendingInitialClaim)
         {
             pendingInitialClaim = false;
             ClaimOwnership();
         }
-
-        NetworkDroneManager.CachedOwners[StationId] = CurrentOwnerId;
 
         ApplyState(LocallyOwned);
         cachedLocallyOwned = LocallyOwned;
@@ -153,28 +153,37 @@ internal sealed partial class NetworkDrone : MonoBehaviour
         }
     }
 
+    private const float ReleaseAfter = 1f;
+    private float asleepSince = -1f;
+
     public void OnHibernationChanged(bool hibernating)
     {
         IsHibernated = hibernating;
+        asleepSince = hibernating ? UnityEngine.Time.unscaledTime : -1f;
 
         if (DevMode)
             SrLogger.LogMessage($"Drone {StationId}: hibernation changed to {hibernating} (owner: '{CurrentOwnerId}', locally owned: {LocallyOwned})");
 
         if (hibernating)
         {
-            var wasOwner = LocallyOwned;
-            LocallyOwned = false;
-
-            if (wasOwner)
-            {
-                SendUpdate(true);
-                SendOwnershipPacket(string.Empty, CurrentOwnerId);
-            }
+            if (LocallyOwned)
+                ContextShortcuts.StartCoroutine(ReleaseIfStillAsleep());
         }
-        else
+        else if (!HasLiveOwner && NetworkActorManager.IsNearestPlayer(transform.position, CurrentOwnerId))
         {
             ClaimOwnership();
         }
+    }
+
+    [HideFromIl2Cpp]
+    private IEnumerator ReleaseIfStillAsleep()
+    {
+        yield return new WaitForSecondsRealtime(ReleaseAfter);
+
+        if (!this || !LocallyOwned || asleepSince < 0f || UnityEngine.Time.unscaledTime - asleepSince < ReleaseAfter) yield break;
+
+        SendUpdate(true);
+        NetworkDroneManager.GiveTo(StationId, string.Empty);
     }
 
     public void Update()
@@ -217,7 +226,7 @@ internal sealed partial class NetworkDrone : MonoBehaviour
 
         if (explorerDrone)
             explorerDrone!.enabled = locallyOwned;
-        
+
         if (explorerMovement)
             explorerMovement!.enabled = locallyOwned;
 
@@ -230,28 +239,8 @@ internal sealed partial class NetworkDrone : MonoBehaviour
         if (DevMode)
             SrLogger.LogMessage($"Drone {StationId}: claiming ownership (was '{CurrentOwnerId}')");
 
-        LocallyOwned = true;
-        CachedOwnerID = CurrentOwnerId;
-        CurrentOwnerId = LocalID;
-        NetworkDroneManager.CachedOwners[StationId] = LocalID;
-        SendOwnershipPacket(LocalID, CachedOwnerID);
+        NetworkDroneManager.GiveTo(StationId, LocalID);
         SendUpdate(true);
-    }
-
-    private void SendOwnershipPacket(string claimerId, string previousOwnerId)
-    {
-        if (StationId == 0)
-            return;
-        
-        if (!Main.Server.IsRunning && !Main.Client.IsConnected)
-            return;
-
-        Main.SendToAllOrServer(new DroneOwnershipPacket
-        {
-            StationId = StationId,
-            ClaimerID = claimerId,
-            PreviousOwnerID = previousOwnerId
-        });
     }
 
     [UsedImplicitly]
@@ -259,5 +248,8 @@ internal sealed partial class NetworkDrone : MonoBehaviour
     {
         if (registered && Drones.TryGetValue(stationId, out var drone) && drone == this)
             Drones.Remove(stationId);
+
+        if (LocallyOwned && StationId != 0)
+            NetworkDroneManager.GiveTo(StationId, string.Empty);
     }
 }

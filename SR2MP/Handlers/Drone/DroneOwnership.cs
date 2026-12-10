@@ -12,24 +12,25 @@ internal sealed class DroneOwnershipHandler : BasePacketHandler<DroneOwnershipPa
 {
     protected override bool Handle(DroneOwnershipPacket packet, IPEndPoint? _)
     {
-        NetworkDroneManager.CachedOwners[packet.StationId] = packet.ClaimerID ?? string.Empty;
+        var owners = NetworkDroneManager.Owners;
 
-        if (!NetworkDrone.Drones.TryGetValue(packet.StationId, out var drone) || !drone)
+        if (!owners.Record(packet.StationId, packet.OwnerId, packet.Number))
+        {
+            var ours = owners[packet.StationId];
+
+            if (packet.OwnerId != LocalID && ours.Owner == LocalID)
+                NetworkDroneManager.SendOwnership(packet.StationId, ours);
+
             return true;
+        }
 
-        if (string.IsNullOrEmpty(packet.ClaimerID))
-        {
-            if (!string.IsNullOrEmpty(drone.CurrentOwnerId) && drone.CurrentOwnerId != packet.PreviousOwnerID)
-                return true;
-            
-            if (!drone.IsHibernated)
-                drone.ClaimOwnership();
-        }
-        else
-        {
-            drone.CurrentOwnerId = packet.ClaimerID;
-            drone.LocallyOwned = packet.ClaimerID == LocalID;
-        }
+        if (!NetworkDrone.Drones.TryGetValue(packet.StationId, out var drone) || !drone) return true;
+
+        drone.LocallyOwned = packet.OwnerId == LocalID;
+
+        if (packet.OwnerId.Length == 0 && !drone.IsHibernated
+                                       && NetworkActorManager.IsNearestPlayer(drone.transform.position, packet.SenderId))
+            drone.ClaimOwnership();
 
         return true;
     }

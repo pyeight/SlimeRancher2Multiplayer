@@ -20,11 +20,12 @@ public enum GadgetPlacementValidity : byte
 internal sealed class PlayerGadgetUpdatePacket : IPacket
 {
     public bool Enabled;
+    [ClaimsSender]
     public string PlayerId;
     public Vector3 Position;
     public Quaternion Rotation;
     public Quaternion GadgetLocalRotation;
-    public int CurrentGadget;
+    public int ActiveGadget;
     public GadgetPlacementValidity Validity;
 
     public PacketType Type => PacketType.PlayerGadgetUpdate;
@@ -34,28 +35,28 @@ internal sealed class PlayerGadgetUpdatePacket : IPacket
     public void Serialise(PacketWriter writer)
     {
         writer.WritePackedBool(Enabled);
-        writer.WriteString(PlayerId);
+        writer.WritePackedUInt(Net.PlayerIndex.SlotOf(PlayerId) ?? ushort.MaxValue);
 
         if (!Enabled) return;
         
         writer.WriteVector3(Position);
-        writer.WriteQuaternion(Rotation);
-        writer.WriteQuaternion(GadgetLocalRotation);
-        writer.WritePackedInt(CurrentGadget);
+        writer.WritePackedQuaternion(Rotation);
+        writer.WritePackedQuaternion(GadgetLocalRotation);
+        writer.WritePackedInt(ActiveGadget);
         writer.WriteByte((byte)Validity);
     }
 
     public void Deserialise(PacketReader reader)
     {
         Enabled = reader.ReadPackedBool();
-        PlayerId = reader.ReadString()!;
-        
+        PlayerId = Net.PlayerIndex.IdOf((ushort)reader.ReadPackedUInt()) ?? string.Empty;
+
         if (!Enabled) return;
-        
+
         Position = reader.ReadVector3();
-        Rotation = reader.ReadQuaternion();
-        GadgetLocalRotation = reader.ReadQuaternion();
-        CurrentGadget = reader.ReadPackedInt();
+        Rotation = reader.ReadPackedQuaternion();
+        GadgetLocalRotation = reader.ReadPackedQuaternion();
+        ActiveGadget = reader.ReadPackedInt();
         Validity = (GadgetPlacementValidity)reader.ReadByte();
     }
 }

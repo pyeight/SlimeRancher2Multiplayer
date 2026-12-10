@@ -20,7 +20,7 @@ internal sealed class ResourceAttachPacket : IPacket
     {
         writer.WritePackedLong(ActorId.Value);
         writer.WriteString(PlotID);
-        writer.WriteInt(Joint);
+        writer.WritePackedInt(Joint);
         writer.WriteVector3(SpawnerID);
 
         writer.WriteDouble(Model.nextSpawnTime);
@@ -33,7 +33,7 @@ internal sealed class ResourceAttachPacket : IPacket
     {
         ActorId = new ActorId(reader.ReadPackedLong());
         PlotID = reader.ReadPooledString()!;
-        Joint = reader.ReadInt();
+        Joint = reader.ReadPackedInt();
         SpawnerID = reader.ReadVector3();
 
         Model = new SpawnResourceModel

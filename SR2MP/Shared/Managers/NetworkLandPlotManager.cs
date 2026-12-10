@@ -15,8 +15,6 @@ internal static class NetworkLandPlotManager
         Main.Client.OnDisconnected  +=      PendingPlots.Clear;
     }
     
-    internal static IReadOnlyDictionary<string, InitialLandPlotsPacket.BasePlot> PendingPlotStates => PendingPlots;
-    
     internal static void ApplyOrQueue(InitialLandPlotsPacket.BasePlot plot)
     {
         if (!GameState.landPlots.TryGetValue(plot.ID, out var model) || model == null)
@@ -39,39 +37,41 @@ internal static class NetworkLandPlotManager
 
         Apply(model, plot);
     }
-    
+
     private static void Apply(LandPlotModel model, InitialLandPlotsPacket.BasePlot plot)
     {
-        if (model.gameObj)
-        {
-            HandlingPacket = true;
-            try
-            {
-                var location = model.gameObj.GetComponent<LandPlotLocation>();
-                var landPlotComponent = model.gameObj.GetComponentInChildren<LandPlot>(true);
-                location.Replace(landPlotComponent, GameContext.Instance.LookupDirector._plotPrefabDict[plot.Type]);
-
-                var landPlotComponent2 = model.gameObj.GetComponentInChildren<LandPlot>(true);
-                landPlotComponent2.ApplyUpgrades(plot.Upgrades.Cast<CppCollections.IEnumerable<LandPlot.Upgrade>>(), false);
-            }
-            finally
-            {
-                HandlingPacket = false;
-            }
-        }
-
-        model.typeId = plot.Type;
-        model.upgrades = plot.Upgrades;
-
         try
         {
+            if (model.gameObj)
+                Replace(model, plot);
+
+            model.typeId = plot.Type;
+            model.upgrades = plot.Upgrades;
+
             ApplyData(model, plot);
         }
         catch (Exception ex)
         {
-            HandlingPacket = false;
-            SrLogger.LogWarning($"Failed to apply {plot.Data?.GetType().Name} for {plot.ID}: {ex.Message}");
+            SrLogger.LogWarning($"Failed to apply land plot {plot.ID} ({plot.Type}): {ex.Message}");
         }
+        finally
+        {
+            HandlingPacket = false;
+        }
+    }
+
+    private static void Replace(LandPlotModel model, InitialLandPlotsPacket.BasePlot plot)
+    {
+        HandlingPacket = true;
+
+        var location = model.gameObj.GetComponent<LandPlotLocation>();
+        var landPlotComponent = model.gameObj.GetComponentInChildren<LandPlot>(true);
+        location.Replace(landPlotComponent, GameContext.Instance.LookupDirector._plotPrefabDict[plot.Type]);
+
+        var landPlotComponent2 = model.gameObj.GetComponentInChildren<LandPlot>(true);
+        landPlotComponent2.ApplyUpgrades(plot.Upgrades.Cast<CppCollections.IEnumerable<LandPlot.Upgrade>>(), false);
+
+        HandlingPacket = false;
     }
 
     private static void ApplyData(LandPlotModel model, InitialLandPlotsPacket.BasePlot plot)
@@ -160,8 +160,8 @@ internal static class NetworkLandPlotManager
             case InitialLandPlotsPacket.CoopPondData pond:
             {
                 var ammoType = plot.Type == LandPlot.Id.COOP ? CoopAmmo : PlortCollectorAmmo;
-                var collectorAmmo = pond.CollectorAmmo!.ToGameAmmo();
-                model.siloAmmo[ammoType] = collectorAmmo._ammoModel;
+                var pondAmmo = pond.PondAmmo!.ToGameAmmo();
+                model.siloAmmo[ammoType] = pondAmmo._ammoModel;
 
                 if (!model.gameObj) break;
 
@@ -170,16 +170,16 @@ internal static class NetworkLandPlotManager
                     if (pondStorage.AmmoSetReference.Guid != ammoType)
                         continue;
 
-                    pondStorage.Ammo = collectorAmmo;
+                    pondStorage.Ammo = pondAmmo;
                     pondStorage.SetModel(model);
-                    pondStorage.Ammo.ApplySlotData(pond.CollectorAmmo);
+                    pondStorage.Ammo.ApplySlotData(pond.PondAmmo);
                 }
                 break;
             }
 
             case InitialLandPlotsPacket.CorralData corral:
             {
-                var plortCollectorAmmo = corral.PlortCollectorAmmo.ToGameAmmo();
+                var plortCollectorAmmo = corral.PlortAmmo.ToGameAmmo();
                 model.siloAmmo[PlortCollectorAmmo] = plortCollectorAmmo._ammoModel;
 
                 var feederAmmo = corral.AutoFeederAmmo.ToGameAmmo();
@@ -196,7 +196,7 @@ internal static class NetworkLandPlotManager
                         case PlortCollectorAmmo:
                             corralStorage.Ammo = plortCollectorAmmo;
                             corralStorage.SetModel(model);
-                            corralStorage.Ammo.ApplySlotData(corral.PlortCollectorAmmo);
+                            corralStorage.Ammo.ApplySlotData(corral.PlortAmmo);
                             break;
 
                         case FeederAmmo:
@@ -232,8 +232,8 @@ internal static class NetworkLandPlotManager
 
             case InitialLandPlotsPacket.IncineratorData incinerator:
             {
-                var incineratorAmmo = incinerator.PlortCollectorAmmo!.ToGameAmmo();
-                model.siloAmmo[PlortCollectorAmmo] = incineratorAmmo._ammoModel;
+                var burnerAmmo = incinerator.IncineratorAmmo!.ToGameAmmo();
+                model.siloAmmo[PlortCollectorAmmo] = burnerAmmo._ammoModel;
                 try { model.ashUnits = incinerator.AshLevel; } catch { /* ignored */ }
 
                 if (!model.gameObj) break;
@@ -241,9 +241,9 @@ internal static class NetworkLandPlotManager
                 var incineratorStorage = model.gameObj.GetComponentInChildren<SiloStorage>(true);
                 if (incineratorStorage)
                 {
-                    incineratorStorage.Ammo = incineratorAmmo;
+                    incineratorStorage.Ammo = burnerAmmo;
                     incineratorStorage.SetModel(model);
-                    incineratorStorage.Ammo.ApplySlotData(incinerator.PlortCollectorAmmo);
+                    incineratorStorage.Ammo.ApplySlotData(incinerator.IncineratorAmmo);
                 }
 
                 model.gameObj.GetComponentInChildren<FillableAshSource>().SetModel(model);

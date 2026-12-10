@@ -1,6 +1,8 @@
 using System.Collections;
+using Il2CppInterop.Runtime.Attributes;
 using MelonLoader;
 using SR2MP.Packets.Actor;
+using SR2MP.Shared.Managers;
 
 namespace SR2MP.Components.Actor;
 
@@ -34,8 +36,16 @@ internal sealed partial class NetworkActor
 
     private void UpdateResourceState()
     {
-        if (!isResource || LocallyOwned || cycle == null || cycle._model == null)
+        if (!isResource || cycle == null || cycle._model == null)
             return;
+
+        if (LocallyOwned)
+        {
+            if (cycle._model.state is ResourceCycle.State.UNRIPE or ResourceCycle.State.EDIBLE)
+                RescaleResource();
+
+            return;
+        }
 
         if (cycle._model.state == ResourceCycle.State.ROTTEN)
         {
@@ -114,7 +124,7 @@ internal sealed partial class NetworkActor
 
             if (actorId.Value != 0)
             {
-                Main.SendToAllOrServer(new ActorTransferPacket { ActorId = actorId, OwnerId = LocalID });
+                NetworkActorManager.ClaimOwnership(actorId);
                 
                 Main.SendToAllOrServer(new ResourceShakePacket
                 {
@@ -138,6 +148,7 @@ internal sealed partial class NetworkActor
         MelonCoroutines.Start(ShakeRoutine(++shake, duration));
     }
 
+    [HideFromIl2Cpp]
     private IEnumerator ShakeRoutine(int generation, float duration)
     {
         var toShake = cycle!.ToShake;

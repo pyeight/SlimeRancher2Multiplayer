@@ -27,13 +27,13 @@ internal struct ActorStatePacket : IPacket
 
     public readonly void Serialise(PacketWriter writer)
     {
-        writer.WriteLong(ActorId.Value);
+        writer.WritePackedLong(ActorId.Value);
         writer.WriteEnum(UpdateType);
 
         switch (UpdateType)
         {
             case ActorUpdateType.Slime:
-                writer.WriteFloat4(Emotions);
+                writer.WriteHalfFloat4(Emotions);
                 writer.WriteBool(Sleeping);
                 break;
 
@@ -43,21 +43,21 @@ internal struct ActorStatePacket : IPacket
                 break;
 
             case ActorUpdateType.Plort:
-                writer.WriteBool(Invulnerable);
                 writer.WriteFloat(InvulnerablePeriod);
+                writer.WriteBool(Invulnerable);
                 break;
         }
     }
 
     public void Deserialise(PacketReader reader)
     {
-        ActorId    = new ActorId(reader.ReadLong());
+        ActorId    = new ActorId(reader.ReadPackedLong());
         UpdateType = reader.ReadEnum<ActorUpdateType>();
 
         switch (UpdateType)
         {
             case ActorUpdateType.Slime:
-                Emotions = reader.ReadFloat4();
+                Emotions = reader.ReadHalfFloat4();
                 Sleeping = reader.ReadBool();
                 break;
 
@@ -67,8 +67,8 @@ internal struct ActorStatePacket : IPacket
                 break;
 
             case ActorUpdateType.Plort:
-                Invulnerable       = reader.ReadBool();
                 InvulnerablePeriod = reader.ReadFloat();
+                Invulnerable       = reader.ReadBool();
                 break;
         }
     }

@@ -13,13 +13,11 @@ internal sealed class AutoFeederDispenseHandler : BasePacketHandler<AutoFeederDi
         if (!GameState.landPlots.TryGetValue(packet.ID, out var model) || !model.gameObj)
             return true;
 
-        HandlingPacket = true;
         var feeder = model.gameObj.GetComponentInChildren<SlimeFeeder>();
-        if (!feeder)
-            return true;
 
-        feeder._nextEject = packet.NextTime;
-        HandlingPacket = false;
+        if (feeder)
+            feeder._nextEject = packet.NextTime;
+
         return true;
     }
 }

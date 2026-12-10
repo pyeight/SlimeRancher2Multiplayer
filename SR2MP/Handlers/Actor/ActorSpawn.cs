@@ -20,7 +20,7 @@ internal sealed class ActorSpawnHandler : BasePacketHandler<ActorSpawnPacket>
 
         ActorManager.TrySpawnNetworkActor(
             packet.ActorId, packet.Position, packet.Rotation, packet.ActorType, packet.SceneGroup, out var actor,
-            packet.FirstAppearance, packet.SecondAppearance, packet.Emotions, packet.Sleeping,
+            packet.PrimaryAppearance, packet.SecondaryAppearance, packet.Emotions, packet.Sleeping,
             packet.SpawnType == (byte)ActorSpawnType.Gadget ? packet.ChargeupTime : 0);
 
         if (actor == null)
@@ -29,7 +29,7 @@ internal sealed class ActorSpawnHandler : BasePacketHandler<ActorSpawnPacket>
         // Gadgets have no NetworkActor component
         if (actor.TryGetNetworkComponent(out var networkComponent))
         {
-            networkComponent.CurrentOwnerId = packet.OwnerId;
+            NetworkActorManager.Owners.Record(packet.ActorId.Value, packet.OwnerId, 0);
             networkComponent.LocallyOwned = false;
             networkComponent.CachedLocallyOwned = false;
         }

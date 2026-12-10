@@ -8,7 +8,10 @@ internal static class NetworkGardenManager
 {
     private static readonly Dictionary<string, NetworkGarden> Gardens = new();
     
-    private static readonly Dictionary<string, string> KnownOwners = new();
+    /// <summary>
+    /// Who owns each garden
+    /// </summary>
+    internal static readonly OwnerLedger<string> Owners = new();
 
     private static readonly HashSet<string> PendingClaims = new();
     private static readonly Dictionary<string, GardenUpdatePacket.Entry> PendingFinalStates = new();
@@ -21,7 +24,7 @@ internal static class NetworkGardenManager
 
     internal static void OnServerStarted()
     {
-        KnownOwners.Clear();
+        Owners.Clear();
         PendingClaims.Clear();
         PendingFinalStates.Clear();
 
@@ -44,17 +47,28 @@ internal static class NetworkGardenManager
         SrLogger.LogDebug($"Host took ownership of {claimed} registered gardens on server start.");
     }
 
+    private const float JoinHoldSeconds = 5f;
+
+    /// <summary>
+    /// A player's world loaded before they connected, so its spawners are still growing on their own
+    /// </summary>
+    internal static void OnJoined()
+    {
+        foreach (var spawnResource in Object.FindObjectsOfType<SpawnResource>(true))
+        {
+            if (spawnResource.GetComponent<NetworkGarden>() == null)
+                spawnResource.gameObject.AddComponent<NetworkGarden>().HoldUntil = Time.unscaledTime + JoinHoldSeconds;
+        }
+    }
+
     internal static void OnDisconnected()
     {
-        KnownOwners.Clear();
+        Owners.Clear();
         PendingClaims.Clear();
         PendingFinalStates.Clear();
 
-        foreach (var garden in Gardens.Values)
-        {
-            if (garden)
-                garden.ResetToVanilla();
-        }
+        foreach (var garden in Object.FindObjectsOfType<NetworkGarden>(true))
+            garden.ResetToVanilla();
     }
 
     internal static void Register(NetworkGarden garden)
@@ -63,13 +77,16 @@ internal static class NetworkGardenManager
         Gardens[id] = garden;
         SrLogger.LogGarden($"Garden registered in manager: id='{id}', total={Gardens.Count}");
 
-        if (Main.Server.IsRunning &&
-            KnownOwners.TryGetValue(id, out var owner) &&
-            owner != LocalID &&
-            PlayerManager.CheckPlayerExists(owner))
+        var owner = Owners.OwnerOf(id);
+
+        if (owner.Length > 0)
         {
             SrLogger.LogGarden($"Garden '{id}' restoring known owner '{owner}' on register");
             garden.SetOwner(owner);
+        }
+        else if (!garden.IsHibernated)
+        {
+            garden.TakeOwnership();
         }
     }
 
@@ -89,38 +106,44 @@ internal static class NetworkGardenManager
             PendingFinalStates[entry.Value.GardenId] = entry.Value;
     }
 
-    internal static void ApplyOwnership(string gardenId, string ownerId)
+    internal static void ApplyOwnership(GardenOwnershipPacket.Entry entry)
     {
-        if (Main.Server.IsRunning)
-            KnownOwners[gardenId] = ownerId;
+        var gardenId = entry.GardenId;
+
+        if (!Owners.Record(gardenId, entry.OwnerId, entry.Number))
+        {
+            if (entry.OwnerId != LocalID && Owners.OwnerOf(gardenId) == LocalID)
+                QueueClaim(gardenId);
+
+            return;
+        }
 
         if (!Gardens.TryGetValue(gardenId, out var garden) || !garden)
             return;
 
         // An empty owner is a release (the owner hibernated)
         // Others are free to take over
-        if (string.IsNullOrEmpty(ownerId))
+        if (string.IsNullOrEmpty(entry.OwnerId))
         {
             SrLogger.LogGarden($"Garden '{gardenId}' ownership release received");
             garden.OnOwnerReleased();
         }
         else
         {
-            SrLogger.LogGarden($"Garden '{gardenId}' ownership claim received from '{ownerId}'");
-            garden.SetOwner(ownerId);
+            SrLogger.LogGarden($"Garden '{gardenId}' ownership claim received from '{entry.OwnerId}'");
+            garden.SetOwner(entry.OwnerId);
         }
     }
     
     internal static void BroadcastRelease(string gardenId)
     {
-        if (Main.Server.IsRunning)
-            KnownOwners[gardenId] = string.Empty;
+        var released = Owners.Change(gardenId, string.Empty);
 
         SrLogger.LogGarden($"Broadcasting garden release: id='{gardenId}'");
 
         Main.SendToAllOrServer(new GardenOwnershipPacket
         {
-            Entries = new List<GardenOwnershipPacket.Entry> { new() { GardenId = gardenId, OwnerId = string.Empty } }
+            Entries = new List<GardenOwnershipPacket.Entry> { new() { GardenId = gardenId, OwnerId = string.Empty, Number = released.Number } }
         });
     }
 
@@ -164,12 +187,15 @@ internal static class NetworkGardenManager
         var entries = new List<GardenOwnershipPacket.Entry>(PendingClaims.Count);
         foreach (var id in PendingClaims)
         {
-            entries.Add(new GardenOwnershipPacket.Entry { GardenId = id, OwnerId = LocalID });
+            var claim = Owners[id];
 
-            if (Main.Server.IsRunning)
-                KnownOwners[id] = LocalID;
+            if (claim.Owner == LocalID)
+                entries.Add(new GardenOwnershipPacket.Entry { GardenId = id, OwnerId = LocalID, Number = claim.Number });
         }
         PendingClaims.Clear();
+
+        if (entries.Count == 0)
+            return;
 
         SrLogger.LogGarden($"Broadcasting {entries.Count} garden claim(s)");
         Main.SendToAllOrServer(new GardenOwnershipPacket { Entries = entries });
@@ -224,9 +250,11 @@ internal static class NetworkGardenManager
 
         List<GardenOwnershipPacket.Entry>? entries = null;
 
-        foreach (var (gardenId, owner) in KnownOwners.ToArray())
+        foreach (var (gardenId, known) in Owners.ToArray())
         {
-            if (owner == LocalID || PlayerManager.CheckPlayerExists(owner))
+            var owner = known.Owner;
+
+            if (owner.Length == 0 || owner == LocalID || PlayerManager.CheckPlayerExists(owner))
                 continue;
 
             Gardens.TryGetValue(gardenId, out var garden);
@@ -250,14 +278,14 @@ internal static class NetworkGardenManager
                 }
             }
 
-            KnownOwners[gardenId] = newOwner;
+            var given = Owners.Change(gardenId, newOwner);
 
             SrLogger.LogGarden($"Garden '{gardenId}' reassigned from missing owner '{owner}' to '{newOwner}'");
 
             if (garden)
                 garden!.SetOwner(newOwner);
 
-            (entries ??= new()).Add(new GardenOwnershipPacket.Entry { GardenId = gardenId, OwnerId = newOwner });
+            (entries ??= new()).Add(new GardenOwnershipPacket.Entry { GardenId = gardenId, OwnerId = newOwner, Number = given.Number });
         }
 
         if (entries != null)

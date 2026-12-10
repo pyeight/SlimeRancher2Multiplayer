@@ -14,14 +14,8 @@ internal static class NetworkAmmoManager
         ClearAmmoCache();
         slotDefinitions.Clear();
 
-        // Right now, I don't know where the definitions are actually stored,
-        // but it isn't in the normal places like LookupDirector or SaveReferenceTranslation.
-        //
-        // However, I can see that only the definitions for plots or gadgets are loaded on the main menu,
-        // so they are probably just stored where they are used only.
-        // -PinkTarr
         foreach (var def in Resources.FindObjectsOfTypeAll<AmmoSlotDefinition>())
-            slotDefinitions[def.name.Hash16()] = def;
+            slotDefinitions[def.name.StableHash16()] = def;
     }
 
     public static int GetNextSlot(this AmmoSlotManager ammo, IdentifiableType id)
@@ -73,16 +67,13 @@ internal static class NetworkAmmoManager
     public static string? GetPlotID(this AmmoSlot slot)
         => slotToAmmo.TryGetValue(slot.Pointer, out var ammoTuple) ? ammoTuple.ammo.GetPlotID() : null;
 
-    public static int? GetSlotIndex(this AmmoSlot slot)
+    public static int? SlotIndexOf(this AmmoSlot slot)
     {
         if (slotToAmmo.TryGetValue(slot.Pointer, out var ammoTuple))
             return ammoTuple.index;
 
         return null;
     }
-
-    // public static AmmoSlotManager? GetAmmo(this AmmoSlot slot)
-    //     => slotToAmmo.TryGetValue(slot.Pointer, out var ammoTuple) ? ammoTuple.ammo : null;
 
     public static AmmoSlotManager? GetAmmo(string? id) => IDToAmmo!.GetValueOrDefault(id);
 
@@ -114,10 +105,16 @@ internal static class NetworkAmmoManager
     private static IEnumerator RegisterAmmoPointerCoroutine(SiloStorage siloStorage)
     {
         yield return new WaitFrames(3);
-        
+
         if (siloStorage == null) yield break;
 
-        // needs to include inactive ones, don't question why
+        var hydroShower = siloStorage.TryCast<SlimeActivatedHydroShower>();
+        if (hydroShower != null)
+        {
+            NetworkHydroShowerManager.Register(hydroShower);
+            yield break;
+        }
+
         var plot = siloStorage.GetComponentInParent<LandPlotLocation>(true);
         var gadget = siloStorage.GetComponentInParent<Gadget>(true);
         var sprinkle = siloStorage.GetComponentInParent<SprinkleCanister>(true);
@@ -211,7 +208,7 @@ internal static class NetworkAmmoManager
             return 0;
         }
 
-        var hash = def.name.Hash16();
+        var hash = def.name.StableHash16();
         slotDefinitions.TryAdd(hash, def);
         return hash;
     }

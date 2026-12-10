@@ -92,7 +92,7 @@ internal static class VacuumModificationsIntegration
     private static void SendDecrement(AmmoSlot slot, int count)
     {
         var id = slot.GetPlotID();
-        var index = slot.GetSlotIndex();
+        var index = slot.SlotIndexOf();
         if (id == null || index == null) return;
 
         Main.SendToAllOrServer(new AmmoDecrementPacket
@@ -106,7 +106,7 @@ internal static class VacuumModificationsIntegration
     private static void SendAdd(AmmoSlot slot, int count)
     {
         var id = slot.GetPlotID();
-        var index = slot.GetSlotIndex();
+        var index = slot.SlotIndexOf();
         if (id == null || index == null || slot.Id == null) return;
 
         Main.SendToAllOrServer(new AmmoAddToSlotPacket

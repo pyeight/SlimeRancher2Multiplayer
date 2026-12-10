@@ -22,8 +22,9 @@ internal sealed class DroneUpdatePacket : IPacket
     {
         writer.WritePackedLong(StationId);
         writer.WriteVector3(Position);
-        writer.WriteQuaternion(Rotation);
-        writer.WriteBool(AtStation);
+        writer.WritePackedQuaternion(Rotation);
+        writer.WritePackedBool(AtStation);
+        writer.WritePackedBool(Ammo != null);
         writer.WriteInt(AnimatorState);
 
         writer.WriteByte((byte)AnimatorParams.Count);
@@ -34,7 +35,6 @@ internal sealed class DroneUpdatePacket : IPacket
             writer.WriteFloat(param.Value);
         }
 
-        writer.WriteBool(Ammo != null);
         if (Ammo != null)
             writer.WriteNetObject(Ammo);
     }
@@ -43,8 +43,9 @@ internal sealed class DroneUpdatePacket : IPacket
     {
         StationId = reader.ReadPackedLong();
         Position = reader.ReadVector3();
-        Rotation = reader.ReadQuaternion();
-        AtStation = reader.ReadBool();
+        Rotation = reader.ReadPackedQuaternion();
+        AtStation = reader.ReadPackedBool();
+        var hasAmmo = reader.ReadPackedBool();
         AnimatorState = reader.ReadInt();
 
         var paramCount = reader.ReadByte();
@@ -59,7 +60,7 @@ internal sealed class DroneUpdatePacket : IPacket
             });
         }
 
-        if (reader.ReadBool())
+        if (hasAmmo)
             Ammo = reader.ReadNetObject<NetworkAmmo>();
     }
 }

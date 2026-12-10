@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace SR2MP.Components.Player;
 
-internal partial class NetworkPlayer
+internal partial class NetworkPlayer : MonoBehaviour
 {
     private RadarTrackedPointOfInterest? radarComponent;
     private bool markerVisible;
@@ -18,7 +18,55 @@ internal partial class NetworkPlayer
     private PlayerMapMarker? mapMarker;
     private PlayerMapMarkerSource? mapMarkerSource;
 
-    internal void SetCompassRenderInstance(GameObject instance) => compassRender = instance;
+    internal void SetCompassRenderInstance(GameObject instance)
+    {
+        if (!instance) return;
+
+        compassRender = instance;
+
+        for (var i = 0; i < 2 && i < instance.transform.childCount; i++)
+            ApplyShadow(instance.transform.GetChild(i).GetComponent<TextMeshProUGUI>());
+    }
+
+    private static readonly Dictionary<int, Material> ShadowMaterials = new();
+
+    internal static void ApplyShadow(TMP_Text? text)
+    {
+        if (!text) return;
+
+        try
+        {
+            var source = text!.fontSharedMaterial ? text.fontSharedMaterial : text.font ? text.font.material : null;
+
+            if (!source) return;
+
+            if (ShadowMaterials.TryGetValue(source!.GetInstanceID(), out var known) && known)
+            {
+                text.fontSharedMaterial = known;
+                return;
+            }
+
+            var material = new Material(source);
+            material.EnableKeyword("OUTLINE_ON");
+            material.SetFloat("_OutlineWidth", 0.2f);
+            material.SetColor("_OutlineColor", Color.black);
+
+            material.EnableKeyword("UNDERLAY_ON");
+            material.SetColor("_UnderlayColor", new Color(0f, 0f, 0f, 0.6f));
+            material.SetFloat("_UnderlayOffsetX", 0.6f);
+            material.SetFloat("_UnderlayOffsetY", -0.6f);
+            material.SetFloat("_UnderlaySoftness", 0.3f);
+
+            ShadowMaterials[source.GetInstanceID()] = material;
+            ShadowMaterials[material.GetInstanceID()] = material;
+
+            text.fontSharedMaterial = material;
+        }
+        catch (Exception ex)
+        {
+            SrLogger.LogDebug($"Could not shadow a player label: {ex.Message}");
+        }
+    }
 
     private void SetupMarker()
     {
@@ -27,7 +75,7 @@ internal partial class NetworkPlayer
         radarComponent = gameObject.AddComponent<RadarTrackedPointOfInterest>();
         radarComponent.enabled = false;
         radarComponent._worldRadarPrefab = null;
-        radarComponent._compassRadarPrefab = Instantiate(PlayerCompassPrefab);
+        radarComponent._compassRadarPrefab = Instantiate(CompassMarkerPrefab);
         radarComponent._isOptional = false;
         radarComponent._overflowMode = RadarCompassOverflowMode.CLAMP;
         radarComponent._ranchBehaviour = RadarEntryRanchHandling.SHOW_IN_RANCH_AS_WELL;
@@ -57,8 +105,8 @@ internal partial class NetworkPlayer
 
         DestroyMapMarker();
 
-        if (!PlayerMarkerTransforms.ContainsKey(ID))
-            PlayerMarkerTransforms[ID] = new();
+        if (!MarkersByPlayer.ContainsKey(ID))
+            MarkersByPlayer[ID] = new();
 
         try
         {
@@ -98,7 +146,7 @@ internal partial class NetworkPlayer
 
             StyleMapMarker(markerObj);
 
-            PlayerMarkerTransforms[ID].mainMarker = markerObj.transform;
+            MarkersByPlayer[ID].mainMarker = markerObj.transform;
 
             PositionMapMarker(mapUI);
 
@@ -112,7 +160,7 @@ internal partial class NetworkPlayer
 
     private void StyleMapMarker(GameObject obj)
     {
-        // var markerColor = RemotePlayerManager.GetPlayerColor(model!);
+        // var markerColor = RemotePlayerManager.ColorOfPlayer(model!);
         var markerColor = GetUsernameColor(model!.Username);
 
         var facingFrame = obj.transform.FindChild("FacingFrame");
@@ -122,27 +170,25 @@ internal partial class NetworkPlayer
             if (arrow != null)
                 arrow.GetComponent<Image>().m_Color = markerColor;
 
-            PlayerMarkerTransforms[ID].markerArrow = facingFrame;
+            MarkersByPlayer[ID].markerArrow = facingFrame;
         }
 
-        var textObject = new GameObject("PlayerName")
-        {
-            transform =
-            {
-                parent = obj.transform,
-                localPosition = new Vector3(0, 42, 0),
-                localScale = Vector3.one * 0.6f,
-            }
-        };
+        var nameObject = new GameObject("PlayerName");
         
-        var textComponent = textObject.AddComponent<TextMeshProUGUI>();
-        textComponent.SetText(model!.Username);
-        // We have the color tag, this will be overridden
-        textComponent.color = Color.white;
-        textComponent.alignment = TextAlignmentOptions.Center;
-        textComponent.font = usernameFont;
-        textComponent.overflowMode = TextOverflowModes.Overflow;
-        textComponent.enableWordWrapping = false;
+        nameObject.transform.parent = obj.transform;
+        nameObject.transform.localPosition = new Vector3(0f, 42f, 0f);
+        nameObject.transform.localScale = Vector3.one * 0.6f;
+
+        var nameText = nameObject.AddComponent<TextMeshProUGUI>();
+
+        nameText.SetText(model!.Username);
+        nameText.color = Color.white;
+        nameText.font = usernameFont;
+        nameText.alignment = TextAlignmentOptions.Center;
+        nameText.overflowMode = TextOverflowModes.Overflow;
+        nameText.enableWordWrapping = false;
+
+        ApplyShadow(nameText);
     }
 
     private SceneGroup? ResolveSceneGroup()
@@ -230,9 +276,10 @@ internal partial class NetworkPlayer
         }
     }
 
-    private void UpdateMarker()
+    private void FollowPlayerOnMap()
     {
-        if (IsLocal) return;
+        if (IsLocal)
+            return;
 
         var sameSceneGroup = IsInLocalSceneGroup();
 
@@ -267,7 +314,7 @@ internal partial class NetworkPlayer
 
             PositionMapMarker(null);
 
-            if (PlayerMarkerTransforms.TryGetValue(ID, out var marker) && marker.markerArrow != null)
+            if (MarkersByPlayer.TryGetValue(ID, out var marker) && marker.markerArrow != null)
                 marker.markerArrow.eulerAngles = new Vector3(0, 0, -transform.eulerAngles.y);
         }
 
@@ -291,10 +338,23 @@ internal partial class NetworkPlayer
         var distance = Vector3.Distance(transform.position, SceneContext.Instance.player.transform.position);
         var text = $"({Mathf.RoundToInt(distance)}m)";
         
-        // var colorHex = ColorUtility.ToHtmlStringRGB(RemotePlayerManager.GetPlayerColor(model));
+        // var colorHex = ColorUtility.ToHtmlStringRGB(RemotePlayerManager.ColorOfPlayer(model));
         var colorHex = ExtractUsernameColorHex(model.Username);
 
         distanceLabel.SetText(colorHex != null ? $"<color=#{colorHex}>{text}</color>" : text);
+
+        PlaceBelowName(distanceLabel);
+    }
+
+    private void PlaceBelowName(TextMeshProUGUI distanceLabel)
+    {
+        var nameLabel = GetCompassLabel(0);
+        if (nameLabel == null) return;
+
+        var apart = (nameLabel.preferredHeight * nameLabel.transform.localScale.y
+                     + distanceLabel.preferredHeight * distanceLabel.transform.localScale.y) / 2f;
+
+        distanceLabel.transform.localPosition = nameLabel.transform.localPosition + Vector3.down * apart;
     }
     
     private static string? ExtractUsernameColorHex(string username)

@@ -55,22 +55,22 @@ internal static partial class NetworkGadgetManager
         gadget = null!;
 
         HandlingPacket = true;
-        var model = GameState.CreateGadgetModel(type.Cast<GadgetDefinition>(), actorId, scene, position, false);
+        var created = GameState.CreateGadgetModel(type.Cast<GadgetDefinition>(), actorId, scene, position, false);
 
-        if (model != null)
+        if (created != null)
         {
-            model.eulerRotation = rotation.eulerAngles;
-            configure?.Invoke(model);
+            created.eulerRotation = rotation.eulerAngles;
+            configure?.Invoke(created);
 
             if (NetworkSceneManager.IsSceneGroupLoaded(scene))
-                gadget = GadgetDirector.InstantiateGadgetFromModel(model);
+                gadget = GadgetDirector.InstantiateGadgetFromModel(created);
         }
         HandlingPacket = false;
 
         if (gadget)
             gadget.transform.SetPositionAndRotation(position, rotation);
 
-        return model;
+        return created;
     }
 
     internal static GadgetModel? GetLinkedGadget(GadgetModel model)
@@ -112,8 +112,8 @@ internal static partial class NetworkGadgetManager
 
     internal static AmmoModel? GetAmmoFromGadget(GadgetModel model)
     {
-        if (model.TryCast(out WarpDepotModel? warp))
-            return warp.ammo;
+        if (model.TryCast(out WarpDepotModel? depot))
+            return depot.ammo;
 
         if (model.TryCast(out LinkedCannonModel? cannon))
             return cannon.Ammo;

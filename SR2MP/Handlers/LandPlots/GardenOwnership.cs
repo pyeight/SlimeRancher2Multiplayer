@@ -12,7 +12,7 @@ internal sealed class GardenOwnershipHandler : BasePacketHandler<GardenOwnership
     protected override bool Handle(GardenOwnershipPacket packet, IPEndPoint? _)
     {
         foreach (var entry in packet.Entries)
-            NetworkGardenManager.ApplyOwnership(entry.GardenId, entry.OwnerId);
+            NetworkGardenManager.ApplyOwnership(entry);
 
         return true;
     }

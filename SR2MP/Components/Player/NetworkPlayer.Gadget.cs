@@ -50,9 +50,9 @@ internal partial class NetworkPlayer
 
     private Transform? PlaceholderGadgetTransform;
 
-    private float interpolationStartGadget;
-    private float interpolationEndGadget;
-    private float transformTimerGadget = PlayerTimer;
+    private float glideFrom;
+    private float glideTo;
+    private float reportCountdown = PlayerTimer;
 
     private void AwakeGadgetMode()
     {
@@ -75,48 +75,46 @@ internal partial class NetworkPlayer
             PlaceholderGadgetTransform!.localRotation = OnlineGadgetLocalRotation;
     }
 
-    private void UpdateGadgetInterpolation()
+    private void GlideFootprint()
     {
-        if (!FootprintPrefabInstance)
-            return;
+        var footprint = FootprintPrefabInstance;
 
-        var t = Mathf.InverseLerp(interpolationStartGadget, interpolationEndGadget, UnityEngine.Time.unscaledTime);
-        t = Mathf.Clamp01(t);
+        if (!footprint) return;
 
-        FootprintPrefabInstance!.transform.position = Vector3.Lerp(PrevGadgetPosition, NextGadgetPosition, t);
-        FootprintPrefabInstance!.transform.rotation = Quaternion.Slerp(PrevGadgetRotation, NextGadgetRotation, t);
+        var progress = Mathf.Clamp01(Mathf.InverseLerp(glideFrom, glideTo, UnityEngine.Time.unscaledTime));
+
+        footprint!.transform.SetPositionAndRotation(
+            Vector3.Lerp(PrevGadgetPosition, NextGadgetPosition, progress),
+            Quaternion.Slerp(PrevGadgetRotation, NextGadgetRotation, progress));
 
         ApplyGadgetLocalRotation();
     }
 
     private void UpdateGadgetMode()
     {
-        if (FootprintPrefabInstance && !IsLocal)
-            UpdateGadgetInterpolation();
+        if (!IsLocal && FootprintPrefabInstance)
+            GlideFootprint();
 
-        transformTimerGadget -= UnityEngine.Time.unscaledDeltaTime;
-        if (transformTimerGadget >= 0f)
-            return;
+        reportCountdown -= UnityEngine.Time.unscaledDeltaTime;
 
-        if (IsLocal)
-            UpdateLocalGadgetMode();
-        else
-            UpdateOnlineGadgetMode();
+        if (reportCountdown >= 0f) return;
+
+        (IsLocal ? (Action) UpdateLocalGadgetMode : UpdateRemoteGadgetMode)();
     }
 
     private Material? GetFootprintMaterial(bool isValidPlacement)
     {
         var controller = GetPlayerItemController();
 
-        return isValidPlacement
-            ? controller!._gadgetItem._gadgetItemMetadata.GadgetFootprintValidMaterial
-            : controller!._gadgetItem._gadgetItemMetadata.GadgetFootprintInvalidMaterial;
+        var metadata = controller!._gadgetItem._gadgetItemMetadata;
+
+        return isValidPlacement ? metadata.GadgetFootprintValidMaterial : metadata.GadgetFootprintInvalidMaterial;
     }
 
-    private void UpdateOnlineGadgetMode()
+    private void UpdateRemoteGadgetMode()
     {
-        interpolationStartGadget = UnityEngine.Time.unscaledTime;
-        interpolationEndGadget = UnityEngine.Time.unscaledTime + PlayerTimer;
+        glideFrom = UnityEngine.Time.unscaledTime;
+        glideTo = glideFrom + PlayerTimer;
 
         if (CachedOnlineGadgetMode != OnlineGadgetMode)
             OnNetworkGadgetModeChanged?.Invoke(OnlineGadgetMode);
@@ -327,9 +325,8 @@ internal partial class NetworkPlayer
 
         if (!FootprintPrefabInstance)
         {
-            var packet2 = new PlayerGadgetUpdatePacket { Enabled = false, PlayerId = LocalID, };
+            Main.SendToAllOrServer(new PlayerGadgetUpdatePacket { Enabled = false, PlayerId = LocalID });
 
-            Main.SendToAllOrServer(packet2);
             return;
         }
 
@@ -338,10 +335,9 @@ internal partial class NetworkPlayer
             return;
 
         var gadget = controller._gadgetItem._heldGadget;
-        var gadgetID =
-            gadget
-                ? NetworkActorManager.GetPersistentID(gadget.Cast<IdentifiableType>())
-                : -1;
+        var heldGadgetId = -1;
+
+        if (gadget) heldGadgetId = NetworkActorManager.GetPersistentID(gadget.Cast<IdentifiableType>());
 
         var gadgetLocalRotation = Quaternion.identity;
         var gadgetObj = FootprintPrefabInstance.GetComponentInChildren<Gadget>();
@@ -350,21 +346,21 @@ internal partial class NetworkPlayer
 
         var validity = (controller._gadgetItem._isPlacementValid &&
                         !controller._gadgetItem._isPlacementBlocked)
-                       || gadgetID == -1
+                       || heldGadgetId == -1
             ? GadgetPlacementValidity.Valid
             : GadgetPlacementValidity.Invalid;
 
-        if (gadgetID != -1 && PlacementImprovementsIntegration.TryGetCurrentValidity(out var modValidity))
+        if (heldGadgetId != -1 && PlacementImprovementsIntegration.TryGetCurrentValidity(out var modValidity))
             validity = modValidity;
 
         var packet = new PlayerGadgetUpdatePacket
         {
-            Enabled = true,
             PlayerId = LocalID,
+            Enabled = true,
             Position = FootprintPrefabInstance.transform.position,
             Rotation = FootprintPrefabInstance.transform.rotation,
             GadgetLocalRotation = gadgetLocalRotation,
-            CurrentGadget = gadgetID,
+            ActiveGadget = heldGadgetId,
             Validity = validity,
         };
 
@@ -445,19 +441,19 @@ internal partial class NetworkPlayer
         }
     }
 
-    private void OnGadgetIDChanged(int gadgetID)
+    private void OnGadgetIDChanged(int gadgetId)
     {
         var controller = GetPlayerItemController();
 
-        if (gadgetID == -1)
+        if (gadgetId == -1)
         {
             SetHeldGadget(controller!._gadgetItem, null);
             return;
         }
 
-        if (!ActorManager.ActorTypes.TryGetValue(gadgetID, out var type))
+        if (!ActorManager.ActorTypes.TryGetValue(gadgetId, out var type))
         {
-            SrLogger.LogWarning($"OnGadgetIDChanged: no actor type found for id {gadgetID}");
+            SrLogger.LogWarning($"OnGadgetIDChanged: no actor type found for id {gadgetId}");
             return;
         }
 
@@ -477,10 +473,10 @@ internal partial class NetworkPlayer
         PlaceholderGadgetPrefabInstance = null;
         PlaceholderGadgetTransform = null;
 
-        if (!gadgetDefinition)
+        if (gadgetDefinition is null || !gadgetDefinition)
             return;
 
-        var prefab = gadgetDefinition!.prefab;
+        var prefab = gadgetDefinition.prefab;
         var footprintTransform = FootprintPrefabInstance!.transform;
 
         var tempHolder = new GameObject("SR2MP_PreviewTempHolder");

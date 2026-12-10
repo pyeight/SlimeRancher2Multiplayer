@@ -13,269 +13,221 @@ internal sealed partial class NetworkActorManager
 {
     public static InitialActorsPacket.ActorBase CreateInitialActor(IdentifiableModel actor)
     {
-        if (actor.TryCast<SlimeModel>(out var slime))
-            return CreateInitialSlime(slime);
+        if (actor.TryCast<SlimeModel>(out var slime)) return CreateInitialSlime(slime);
+        if (actor.TryCast<PlortModel>(out var plort)) return CreateInitialPlort(plort);
+        if (actor.TryCast<ProduceModel>(out var produce)) return CreateInitialResource(produce);
 
-        if (actor.TryCast<PlortModel>(out var plort))
-            return CreateInitialPlort(plort);
+        var body = actor.GetGameObject();
 
-        if (actor.TryCast<ProduceModel>(out var resource))
-            return CreateInitialResource(resource);
+        if (body && body.GetComponent<RandomMaterial>() != null) return CreateInitialSprinkle(actor);
 
-        var gameObj = actor.GetGameObject();
-        if (gameObj && gameObj.GetComponent<RandomMaterial>() != null)
-            return CreateInitialSprinkle(actor);
-
-        return CreateInitialActorBase(actor);
+        return Describe(new InitialActorsPacket.ActorBase(), actor, ActorRotation(actor));
     }
 
-    private static InitialActorsPacket.ActorBase CreateInitialActorBase(IdentifiableModel model) => new()
+    private static T Describe<T>(T record, IdentifiableModel model, Quaternion rotation)
+        where T : InitialActorsPacket.ActorBase
     {
-        ActorId = model.actorId.Value,
-        ActorTypeId = GetPersistentID(model.ident),
-        Position = model.lastPosition,
-        Rotation = model.TryCast<ActorModel>()?.lastRotation ?? Quaternion.identity,
-        Scene = NetworkSceneManager.GetPersistentID(model.sceneGroup)
-    };
+        record.ActorId = model.actorId.Value;
+        record.ActorTypeId = GetPersistentID(model.ident);
+        record.Position = model.lastPosition;
+        record.Rotation = rotation;
+        record.Scene = NetworkSceneManager.PersistentIdOf(model.sceneGroup);
+        (record.OwnerId, record.OwnerNumber) = Owners[model.actorId.Value];
+
+        return record;
+    }
+
+    private static Quaternion ActorRotation(IdentifiableModel model)
+        => model.TryCast<ActorModel>()?.lastRotation ?? Quaternion.identity;
 
     private static InitialActorsPacket.Slime CreateInitialSlime(SlimeModel model)
     {
-        var gameObj = model.GetGameObject();
-        var radiancy = ActorAppearanceType.Default;
-        var firstSet = model.firstAppearanceSaveSet;
-        var secondSet = model.secondAppearanceSaveSet;
+        var (radiancy, first) = LookOfObject(model);
 
-        if (gameObj)
-        {
-            var applicator = gameObj.GetComponent<SlimeAppearanceApplicator>();
-            var def = gameObj.GetComponent<Identifiable>()?.identType.TryCast<SlimeDefinition>();
-            if (applicator && def)
-            {
-                var current = applicator.Appearance;
-                if (current != null)
-                {
-                    if (current == def!.RadiantBase)
-                        radiancy = ActorAppearanceType.BaseRadiant;
-                    else if (current == def.RadiantLargo0)
-                        radiancy = ActorAppearanceType.LargoRadiant0;
-                    else if (current == def.RadiantLargo1)
-                        radiancy = ActorAppearanceType.LargoRadiant1;
-                    else if (firstSet == SlimeAppearance.AppearanceSaveSet.NONE)
-                        firstSet = current.SaveSet;
-                }
-            }
-        }
+        var recorded = SlimeRadiancy.Of(model);
 
-        return new InitialActorsPacket.Slime
+        if (recorded != ActorAppearanceType.Default) radiancy = recorded;
+
+        return Describe(new InitialActorsPacket.Slime
         {
-            ActorId = model.actorId.Value,
-            ActorTypeId = GetPersistentID(model.ident),
-            Position = model.lastPosition,
-            Rotation = model.lastRotation,
-            Scene = NetworkSceneManager.GetPersistentID(model.sceneGroup),
             Emotions = model.Emotions,
             Sleeping = model.isSleeping,
             Radiancy = (int)radiancy,
-            FirstAppearance = firstSet,
-            SecondAppearance = secondSet
-        };
+            PrimaryAppearance = first,
+            SecondaryAppearance = model.secondAppearanceSaveSet
+        }, model, model.lastRotation);
     }
 
-    private static InitialActorsPacket.Plort CreateInitialPlort(PlortModel model) => new()
+    private static (ActorAppearanceType Radiancy, SlimeAppearance.AppearanceSaveSet First) LookOfObject(SlimeModel model)
     {
-        ActorId = model.actorId.Value,
-        ActorTypeId = GetPersistentID(model.ident),
-        Position = model.lastPosition,
-        Rotation = model.lastRotation,
-        Scene = NetworkSceneManager.GetPersistentID(model.sceneGroup),
-        DestroyTime = model.destroyTime,
-        Invulnerable = model._invulnerability?.IsInvulnerable ?? false,
-        InvulnerablePeriod = model._invulnerability?.InvulnerabilityPeriod ?? 0f
-    };
+        var radiancy = ActorAppearanceType.Default;
+        var first = model.firstAppearanceSaveSet;
+        var body = model.GetGameObject();
+
+        if (!body) return (radiancy, first);
+
+        var applicator = body.GetComponent<SlimeAppearanceApplicator>();
+        var definition = body.GetComponent<Identifiable>()?.identType.TryCast<SlimeDefinition>();
+
+        if (!applicator || !definition) return (radiancy, first);
+
+        var worn = applicator.Appearance;
+
+        if (worn == null) return (radiancy, first);
+
+        if (worn == definition!.RadiantBase) radiancy = ActorAppearanceType.BaseRadiant;
+        else if (worn == definition.RadiantLargo0) radiancy = ActorAppearanceType.LargoRadiant0;
+        else if (worn == definition.RadiantLargo1) radiancy = ActorAppearanceType.LargoRadiant1;
+        else if (first == SlimeAppearance.AppearanceSaveSet.NONE) first = worn.SaveSet;
+
+        return (radiancy, first);
+    }
+
+    private static InitialActorsPacket.Plort CreateInitialPlort(PlortModel model)
+        => Describe(new InitialActorsPacket.Plort
+        {
+            DestroyTime = model.destroyTime,
+            Invulnerable = model._invulnerability?.IsInvulnerable ?? false,
+            InvulnerablePeriod = model._invulnerability?.InvulnerabilityPeriod ?? 0f
+        }, model, model.lastRotation);
 
     private static InitialActorsPacket.Resource CreateInitialResource(ProduceModel model)
     {
-        var packet = new InitialActorsPacket.Resource
+        var record = Describe(new InitialActorsPacket.Resource
         {
-            ActorId = model.actorId.Value,
-            ActorTypeId = GetPersistentID(model.ident),
-            Position = model.lastPosition,
-            Rotation = model.lastRotation,
-            Scene = NetworkSceneManager.GetPersistentID(model.sceneGroup),
             DestroyTime = model.destroyTime,
             ResourceState = model._state,
-            ProgressTime = model.progressTime,
-            JointIndex = -1,
-            PlotID = string.Empty,
-            SpawnerPosition = Vector3.zero
-        };
+            ProgressTime = model.progressTime
+        }, model, model.lastRotation);
 
-        var obj = model.GetGameObject();
-        if (!obj) return packet;
+        var body = model.GetGameObject();
+        var cycle = body ? body.GetComponent<ResourceCycle>() : null;
 
-        var cycle = obj.GetComponent<ResourceCycle>();
-        if (!cycle) return packet;
+        if (!cycle) return record;
 
         if (cycle._defaultScale.x > 0f)
-            packet.Scale = obj.transform.localScale.x / cycle._defaultScale.x;
+            record.Scale = body.transform.localScale.x / cycle._defaultScale.x;
 
-        if (cycle._joint == null) return packet;
+        var joint = cycle._joint?.Joint;
 
-        var joint = cycle._joint.Joint;
-        if (!joint) return packet;
+        if (!joint) return record;
 
         var spawner = joint.gameObject.GetComponentInParent<SpawnResource>();
-        if (!spawner) return packet;
 
-        packet.JointIndex = spawner.SpawnJoints.IndexOf(joint);
-        packet.SpawnerPosition = spawner.transform.position;
-        packet.PlotID = joint.gameObject.GetComponentInParent<LandPlotLocation>()?._id ?? string.Empty;
+        if (!spawner) return record;
 
-        return packet;
+        record.JointIndex = spawner.SpawnJoints.IndexOf(joint);
+        record.SpawnerPosition = spawner.transform.position;
+        record.PlotID = joint.gameObject.GetComponentInParent<LandPlotLocation>()?._id ?? string.Empty;
+
+        return record;
     }
 
     private static InitialActorsPacket.Sprinkle CreateInitialSprinkle(IdentifiableModel model)
-    {
-        byte materialIndex = 0;
-        var gameObj = model.GetGameObject();
-        if (gameObj)
-        {
-            var sprinkle = gameObj.GetComponent<RandomMaterial>();
-            if (sprinkle)
-            {
-                var currentMaterial = sprinkle._renderers?[0]?.sharedMaterial;
-                if (currentMaterial != null)
-                {
-                    var materialName = currentMaterial.name.Replace(" (Instance)", "");
-                    if (Enum.TryParse(materialName, out SprinkleMaterialType type))
-                        materialIndex = (byte)type;
-                }
-            }
-        }
+        => Describe(new InitialActorsPacket.Sprinkle { MaterialIndex = SprinkleMaterialOf(model) }, model, ActorRotation(model));
 
-        return new InitialActorsPacket.Sprinkle
-        {
-            ActorId = model.actorId.Value,
-            ActorTypeId = GetPersistentID(model.ident),
-            Position = model.lastPosition,
-            Rotation = model.TryCast<ActorModel>()?.lastRotation ?? Quaternion.identity,
-            Scene = NetworkSceneManager.GetPersistentID(model.sceneGroup),
-            MaterialIndex = materialIndex
-        };
+    private static byte SprinkleMaterialOf(IdentifiableModel model)
+    {
+        var body = model.GetGameObject();
+        var random = body ? body.GetComponent<RandomMaterial>() : null;
+
+        var material = random ? random._renderers?[0]?.sharedMaterial : null;
+
+        if (material == null) return 0;
+
+        var colour = material.name.Replace(" (Instance)", string.Empty);
+
+        return Enum.TryParse(colour, out SprinkleMaterialType kind) ? (byte)kind : (byte)0;
     }
 
     public static InitialActorsPacket.ActorBase CreateInitialGadget(GadgetModel gadget)
     {
-        if (gadget.TryCast<DroneStationGadgetModel>(out _))
-            return CreateInitialDroneStation(gadget.Cast<DroneStationGadgetModel>());
+        if (gadget.TryCast<DroneStationGadgetModel>(out var station)) return CreateInitialDroneStation(station);
 
-        // Teleporters are synced differently
-        if (!gadget.TryCast<TeleporterGadgetModel>(out _) && NetworkGadgetManager.ResolveLinkedGadget(gadget) != null)
-        {
-            if (NetworkGadgetManager.GetAmmoFromGadget(gadget) != null)
-                return CreateInitialAmmoGadget(gadget);
+        var linkable = !gadget.TryCast<TeleporterGadgetModel>(out _) && NetworkGadgetManager.ResolveLinkedGadget(gadget) != null;
 
-            return CreateInitialLinkedGadget(gadget);
-        }
+        if (!linkable) return CreateInitialGadgetBase(gadget);
 
-        return CreateInitialGadgetBase(gadget);
+        return NetworkGadgetManager.GetAmmoFromGadget(gadget) != null
+            ? CreateInitialAmmoGadget(gadget)
+            : CreateInitialLinkedGadget(gadget);
     }
 
-    private static InitialActorsPacket.Gadget CreateInitialGadgetBase(GadgetModel model) => new()
-    {
-        ActorId = model.actorId.Value,
-        ActorTypeId = GetPersistentID(model.ident),
-        Position = model.lastPosition,
-        Rotation = model.GetRot(),
-        Scene = NetworkSceneManager.GetPersistentID(model.sceneGroup),
-        ChargeupTime = model.waitForChargeupTime
-    };
+    private static InitialActorsPacket.Gadget CreateInitialGadgetBase(GadgetModel model)
+        => Describe(new InitialActorsPacket.Gadget { ChargeupTime = model.waitForChargeupTime }, model, model.GetRot());
 
-    private static InitialActorsPacket.LinkedGadget CreateInitialLinkedGadget(GadgetModel model) => new()
-    {
-        ActorId = model.actorId.Value,
-        ActorTypeId = GetPersistentID(model.ident),
-        Position = model.lastPosition,
-        Rotation = model.GetRot(),
-        Scene = NetworkSceneManager.GetPersistentID(model.sceneGroup),
-        LinkedActorId = NetworkGadgetManager.ResolveLinkedGadget(model)!.actorId.Value,
-        ChargeupTime = model.waitForChargeupTime
-    };
-
-    private static InitialActorsPacket.LinkedAmmoGadget CreateInitialAmmoGadget(GadgetModel model)
-    {
-        var ammoSlots = new Dictionary<int, NetworkAmmoSlot>();
-        var ammoModel = NetworkGadgetManager.GetAmmoFromGadget(model);
-        if (ammoModel != null && ammoModel.Slots != null)
+    private static InitialActorsPacket.LinkedGadget CreateInitialLinkedGadget(GadgetModel model)
+        => Describe(new InitialActorsPacket.LinkedGadget
         {
-            var slots = ammoModel.Slots;
-            for (var i = 0; i < slots.Count; i++)
+            LinkedActorId = NetworkGadgetManager.ResolveLinkedGadget(model)!.actorId.Value,
+            ChargeupTime = model.waitForChargeupTime
+        }, model, model.GetRot());
+
+    private static InitialActorsPacket.AmmoLinkedGadget CreateInitialAmmoGadget(GadgetModel model)
+        => Describe(new InitialActorsPacket.AmmoLinkedGadget
+        {
+            LinkedActorId = NetworkGadgetManager.ResolveLinkedGadget(model)!.actorId.Value,
+            Stored = new NetworkAmmo { AmmoSlots = AmmoSlotsOf(NetworkGadgetManager.GetAmmoFromGadget(model)) },
+            ChargeupTime = model.waitForChargeupTime
+        }, model, model.GetRot());
+
+    private static Dictionary<int, NetworkAmmoSlot> AmmoSlotsOf(AmmoModel? ammo)
+    {
+        var slots = new Dictionary<int, NetworkAmmoSlot>();
+
+        if (ammo?.Slots == null) return slots;
+
+        for (var i = 0; i < ammo.Slots.Count; i++)
+        {
+            var slot = ammo.Slots[i];
+
+            if (slot?.Definition == null) continue;
+
+            var heldType = slot._id;
+
+            slots[i] = new NetworkAmmoSlot
             {
-                var slot = slots[i];
-                if (slot == null) continue;
-
-                if (slot.Definition == null) continue;
-
-                ammoSlots[i] = new NetworkAmmoSlot
-                {
-                    Count = slot.Count,
-                    MaxCount = slot.MaxCount,
-                    Identifiable = GetPersistentID(slot._id),
-                    SlotDefinition = NetworkAmmoManager.GetId(slot.Definition)
-                };
-            }
+                Count = slot.Count,
+                MaxCount = slot.MaxCount,
+                Identifiable = GetPersistentID(heldType),
+                SlotDefinition = NetworkAmmoManager.GetId(slot.Definition)
+            };
         }
 
-        return new InitialActorsPacket.LinkedAmmoGadget
-        {
-            ActorId = model.actorId.Value,
-            ActorTypeId = GetPersistentID(model.ident),
-            Position = model.lastPosition,
-            Rotation = model.GetRot(),
-            Scene = NetworkSceneManager.GetPersistentID(model.sceneGroup),
-            LinkedActorId = NetworkGadgetManager.ResolveLinkedGadget(model)!.actorId.Value,
-            Ammo = new NetworkAmmo { AmmoSlots = ammoSlots },
-            ChargeupTime = model.waitForChargeupTime
-        };
+        return slots;
     }
 
     private static InitialActorsPacket.DroneStation CreateInitialDroneStation(DroneStationGadgetModel model)
     {
-        NetworkAmmo? droneAmmo = null;
+        NetworkAmmo? carried = null;
 
-        if (model._type == DroneType.RANCH_DRONE &&
-            GameState.droneModel.TryGetRanchDroneByStationId(model.actorId, out var ranchDroneModel) &&
-            ranchDroneModel != null)
+        if (model._type == DroneType.RANCH_DRONE
+            && GameState.droneModel.TryGetRanchDroneByStationId(model.actorId, out var drone)
+            && drone != null)
         {
-            droneAmmo = NetworkDroneManager.CreateDroneAmmo(ranchDroneModel);
+            carried = NetworkDroneManager.CreateDroneAmmo(drone);
         }
-        
-        var droneOwnerId = NetworkDrone.Drones.TryGetValue(model.actorId.Value, out var networkDrone) && networkDrone
-            ? networkDrone.CurrentOwnerId
-            : NetworkDroneManager.CachedOwners.GetValueOrDefault(model.actorId.Value, string.Empty);
 
-        return new InitialActorsPacket.DroneStation
+        var task = model._taskData;
+
+        return Describe(new InitialActorsPacket.DroneStation
         {
-            ActorId = model.actorId.Value,
-            ActorTypeId = GetPersistentID(model.ident),
-            Position = model.lastPosition,
-            Rotation = model.GetRot(),
-            Scene = NetworkSceneManager.GetPersistentID(model.sceneGroup),
-            DroneType = model._type,
-            DroneInStation = model._isDroneAtStation,
-            // 0.8333 is looking quite random, but i couldnt find an actual const or variable that gave the correct output.
-            // This number was taken from a UE Hook on GetCurrEnergy on DroneStationGadgetModel.
-            Charge = model.GetCurrEnergy(SceneContext.Instance.TimeDirector, 0.8333f),
-            Task = new InitialActorsPacket.DroneTask
+            Kind = model._type,
+            Docked = model._isDroneAtStation,
+
+            Energy = model.GetCurrEnergy(SceneContext.Instance.TimeDirector, 0.8333f),
+
+            Task = new InitialActorsPacket.DroneOrders
             {
-                TargetIdent = GetPersistentID(model._taskData.TargetIdentType),
-                Sink = model._taskData.SinkType,
-                Target = model._taskData.TargetType,
-                Source = model._taskData.SourceType,
+                TargetTypeId = GetPersistentID(task.TargetIdentType),
+                SinkKind = task.SinkType,
+                TargetKind = task.TargetType,
+                SourceKind = task.SourceType
             },
-            Ammo = droneAmmo ?? new NetworkAmmo(),
-            DroneOwnerId = droneOwnerId,
+            Cargo = carried ?? new NetworkAmmo(),
+            DroneOwnerId = NetworkDroneManager.Owners[model.actorId.Value].Owner,
+            DroneOwnerNumber = NetworkDroneManager.Owners[model.actorId.Value].Number,
             ChargeupTime = model.waitForChargeupTime
-        };
+        }, model, model.GetRot());
     }
 }

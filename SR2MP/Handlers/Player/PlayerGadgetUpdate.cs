@@ -15,7 +15,7 @@ internal sealed class PlayerGadgetUpdate : BasePacketHandler<PlayerGadgetUpdateP
             PlayerManager.UpdatePlayerGadget(
                 packet.PlayerId,
                 packet.Enabled,
-                packet.CurrentGadget,
+                packet.ActiveGadget,
                 packet.Validity,
                 packet.Position,
                 packet.Rotation,

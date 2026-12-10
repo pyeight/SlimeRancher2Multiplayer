@@ -21,7 +21,7 @@ internal static class OnDroneEventRecorded
             {
                 Kind = DroneEventPacket.EventKind.PlortSold,
                 StationId = plortSold.StationId.Value,
-                Scene = NetworkSceneManager.GetPersistentID(plortSold.SceneGroup),
+                Scene = NetworkSceneManager.PersistentIdOf(plortSold.SceneGroup),
                 WorldTime = plortSold.WorldTime,
                 TypeId = NetworkActorManager.GetPersistentID(plortSold.PlortType),
                 Count = plortSold.Count
@@ -36,7 +36,7 @@ internal static class OnDroneEventRecorded
             {
                 Kind = DroneEventPacket.EventKind.ResourceCollected,
                 StationId = resourceCollected.StationId.Value,
-                Scene = NetworkSceneManager.GetPersistentID(resourceCollected.SceneGroup),
+                Scene = NetworkSceneManager.PersistentIdOf(resourceCollected.SceneGroup),
                 WorldTime = resourceCollected.WorldTime,
                 TypeId = NetworkActorManager.GetPersistentID(resourceCollected.ResourceType),
                 Count = resourceCollected.Count

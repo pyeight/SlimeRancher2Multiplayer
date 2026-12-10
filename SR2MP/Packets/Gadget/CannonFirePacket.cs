@@ -13,13 +13,13 @@ internal sealed class CannonFirePacket : IPacket
 
     public void Serialise(PacketWriter writer)
     {
-        writer.WriteLong(GadgetId);
+        writer.WritePackedLong(GadgetId);
         writer.WriteDouble(NextFireTime);
     }
 
     public void Deserialise(PacketReader reader)
     {
-        GadgetId = reader.ReadLong();
+        GadgetId = reader.ReadPackedLong();
         NextFireTime = reader.ReadDouble();
     }
 }

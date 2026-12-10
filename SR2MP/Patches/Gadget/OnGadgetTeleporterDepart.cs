@@ -17,7 +17,7 @@ internal static class OnGadgetTeleporterDepart
 
         Main.SendToAllOrServer(new GadgetTeleporterActivatePacket
         {
-            ObjectPath = __instance.gameObject.GetGameObjectPath(),
+            ObjectPath = __instance.gameObject.HierarchyPath(),
             IsArrival = false
         });
     }

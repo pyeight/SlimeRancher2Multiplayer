@@ -14,7 +14,7 @@ internal static class OnAmmoSlotDecrement
 
         if (__instance._count <= 0) __instance._id = null;
 
-        var index = __instance.GetSlotIndex();
+        var index = __instance.SlotIndexOf();
         if (index == null) return;
 
         var packet = new AmmoDecrementPacket()

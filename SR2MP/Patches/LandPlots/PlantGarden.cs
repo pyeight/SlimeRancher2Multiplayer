@@ -5,23 +5,21 @@ using SR2MP.Shared.Managers;
 
 namespace SR2MP.Patches.LandPlots;
 
-[HarmonyPatch(typeof(GardenCatcher), nameof(GardenCatcher.Plant))]
+[HarmonyPatch(declaringType: typeof(GardenCatcher), methodName: nameof(GardenCatcher.Plant))]
 internal static class PlantGarden
 {
     public static void Postfix(GardenCatcher __instance, IdentifiableType cropId, GameObject __result)
     {
-        if (HandlingPacket)
-            return;
+        if (HandlingPacket) return;
 
-        var packet = new GardenPlantPacket
+        var plot = __instance.GetComponentInParent<LandPlotLocation>();
+
+        Main.SendToAllOrServer(new GardenPlantPacket
         {
-            ActorType = NetworkActorManager.GetPersistentID(cropId),
-            ID = __instance.GetComponentInParent<LandPlotLocation>()._id
-        };
+            ID = plot._id,
+            ActorType = NetworkActorManager.GetPersistentID(cropId)
+        });
 
-        Main.SendToAllOrServer(packet);
-
-        if (__result)
-            __result.GetComponent<NetworkGarden>()?.ClaimOnReady();
+        if (__result) __result.GetComponent<NetworkGarden>()?.ClaimOnReady();
     }
 }

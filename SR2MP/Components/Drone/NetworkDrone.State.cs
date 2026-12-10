@@ -22,8 +22,8 @@ internal sealed partial class NetworkDrone
     private int lastSentAmmoHash;
     private int lastSentAnimState;
     private int lastSentAnimParamsHash;
-    private int skippedUpdates;
-    private const int ForceSendInterval = 10;
+    private const int SettleSends = 2;
+    private int settleSendsLeft;
 
     private void UpdateInterpolation()
     {
@@ -71,10 +71,13 @@ internal sealed partial class NetworkDrone
                    || animatorState   != lastSentAnimState
                    || parameterHash   != lastSentAnimParamsHash;
 
-        if (!changed && ++skippedUpdates < ForceSendInterval)
+        if (changed)
+            settleSendsLeft = SettleSends;
+        else if (settleSendsLeft > 0)
+            settleSendsLeft--;
+        else
             return;
 
-        skippedUpdates = 0;
         lastSentPosition = currentPosition;
         lastSentRotation = currentRotation;
         lastSentAtStation = atStation;

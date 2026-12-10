@@ -6,10 +6,10 @@ namespace SR2MP.Shared.Managers;
 
 internal static partial class NetworkDroneManager
 {
-    internal static readonly Dictionary<long, string> PendingOwners = new();
-    
-    // Last tracked owner per Drone Station
-    internal static readonly Dictionary<long, string> CachedOwners = new();
+    /// <summary>
+    /// Who owns each station's drone
+    /// </summary>
+    internal static readonly OwnerLedger<long> Owners = new();
 
     private static bool subscribedToServerStart;
     private static bool initialized;
@@ -66,8 +66,7 @@ internal static partial class NetworkDroneManager
                 if (!bounds.Contains(drone.transform.position))
                     continue;
 
-                var ownerId = drone.CurrentOwnerId;
-                if (!string.IsNullOrEmpty(ownerId) && PlayerManager.CheckPlayerExists(ownerId))
+                if (drone.HasLiveOwner)
                     continue;
 
                 drone.ClaimOwnership();
@@ -78,8 +77,8 @@ internal static partial class NetworkDroneManager
 
     private static void OnServerStarted()
     {
-        ClaimLoadedDrones(NetworkActorManager.GetAllOfType<RanchDroneModel>());
-        ClaimLoadedDrones(NetworkActorManager.GetAllOfType<ExplorerDroneModel>());
+        ClaimLoadedDrones(NetworkActorManager.AllModelsOfType<RanchDroneModel>());
+        ClaimLoadedDrones(NetworkActorManager.AllModelsOfType<ExplorerDroneModel>());
     }
 
     private static void ClaimLoadedDrones(IEnumerable<IdentifiableModel> drones)
@@ -95,17 +94,42 @@ internal static partial class NetworkDroneManager
 
                 var networkDrone = GetNetworkComponent(droneObject);
                 networkDrone.LocallyOwned = true;
-                networkDrone.CurrentOwnerId = Main.Server.PlayerId;
 
                 if (networkDrone.StationId != 0)
-                    CachedOwners[networkDrone.StationId] = Main.Server.PlayerId;
+                    Owners.Record(networkDrone.StationId, Main.Server.PlayerId, 0);
             }
             catch { /* ignored */ }
         }
     }
 
-    internal static NetworkDrone GetNetworkComponent(GameObject droneObject)
-        => droneObject.GetOrAddComponent<NetworkDrone>();
+    /// <summary>
+    /// Hands a station's drone to <paramref name="owner"/>, empty to let it go
+    /// </summary>
+    internal static void GiveTo(long stationId, string owner)
+    {
+        var entry = Owners.Change(stationId, owner);
+
+        if (NetworkDrone.Drones.TryGetValue(stationId, out var drone) && drone)
+            drone.LocallyOwned = owner == LocalID;
+
+        SendOwnership(stationId, entry);
+    }
+
+    internal static void SendOwnership(long stationId, OwnerEntry entry)
+    {
+        if (stationId == 0 || (!Main.Server.IsRunning && !Main.Client.IsConnected)) return;
+
+        Main.SendToAllOrServer(new Packets.Drone.DroneOwnershipPacket
+        {
+            StationId = stationId,
+            OwnerId = entry.Owner,
+            SenderId = LocalID,
+            Number = entry.Number
+        });
+    }
+
+    internal static NetworkDrone GetNetworkComponent(GameObject drone)
+        => drone.GetOrAddComponent<NetworkDrone>();
 
     internal static bool IsDroneModel(IdentifiableModel model)
         => model.TryCast<RanchDroneModel>() != null || model.TryCast<ExplorerDroneModel>() != null;
@@ -203,16 +227,7 @@ internal static partial class NetworkDroneManager
                     newOwner = playerId;
                 }
 
-                drone.CurrentOwnerId = newOwner;
-                drone.LocallyOwned = newOwner == LocalID;
-                CachedOwners[stationId] = newOwner;
-
-                Main.SendToAllOrServer(new Packets.Drone.DroneOwnershipPacket
-                {
-                    StationId = stationId,
-                    ClaimerID = newOwner,
-                    PreviousOwnerID = string.Empty
-                });
+                GiveTo(stationId, newOwner);
             }
             catch { /* ignored */ }
         }

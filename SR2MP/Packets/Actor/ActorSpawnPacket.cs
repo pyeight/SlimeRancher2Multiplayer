@@ -6,6 +6,7 @@ namespace SR2MP.Packets.Actor;
 
 internal struct ActorSpawnPacket : IPacket
 {
+    [ClaimsSender]
     public string OwnerId;
     
     public ActorId ActorId;
@@ -17,8 +18,8 @@ internal struct ActorSpawnPacket : IPacket
     
     public float4 Emotions;
     public bool Sleeping;
-    public SlimeAppearance.AppearanceSaveSet FirstAppearance;
-    public SlimeAppearance.AppearanceSaveSet SecondAppearance;
+    public SlimeAppearance.AppearanceSaveSet PrimaryAppearance;
+    public SlimeAppearance.AppearanceSaveSet SecondaryAppearance;
     public byte Radiancy;
 
     public byte MaterialIndex;
@@ -33,9 +34,13 @@ internal struct ActorSpawnPacket : IPacket
 
     public readonly void Serialise(PacketWriter writer)
     {
+        var position = Position;
+        var rotation = Rotation;
+        SR2MP.Api.Coordinates.Out(ref position, ref rotation);
+
         writer.WritePackedLong(ActorId.Value);
-        writer.WriteVector3(Position);
-        writer.WriteQuaternion(Rotation);
+        writer.WriteVector3(position);
+        writer.WritePackedQuaternion(rotation);
         writer.WritePackedInt(ActorType);
         writer.WriteByte(SceneGroup);
         writer.WriteByte(SpawnType);
@@ -43,10 +48,10 @@ internal struct ActorSpawnPacket : IPacket
         switch (SpawnType)
         {
             case (byte)ActorSpawnType.Slime:
-                writer.WriteFloat4(Emotions);
+                writer.WriteHalfFloat4(Emotions);
                 writer.WriteBool(Sleeping);
-                writer.WritePackedEnum(FirstAppearance);
-                writer.WritePackedEnum(SecondAppearance);
+                writer.WritePackedEnum(PrimaryAppearance);
+                writer.WritePackedEnum(SecondaryAppearance);
                 writer.WriteByte(Radiancy);
                 break;
 
@@ -66,7 +71,8 @@ internal struct ActorSpawnPacket : IPacket
     {
         ActorId = new ActorId(reader.ReadPackedLong());
         Position = reader.ReadVector3();
-        Rotation = reader.ReadQuaternion();
+        Rotation = reader.ReadPackedQuaternion();
+        SR2MP.Api.Coordinates.In(ref Position, ref Rotation);
         ActorType = reader.ReadPackedInt();
         SceneGroup = reader.ReadByte();
         SpawnType = reader.ReadByte();
@@ -74,10 +80,10 @@ internal struct ActorSpawnPacket : IPacket
         switch (SpawnType)
         {
             case (byte)ActorSpawnType.Slime:
-                Emotions = reader.ReadFloat4();
+                Emotions = reader.ReadHalfFloat4();
                 Sleeping = reader.ReadBool();
-                FirstAppearance = reader.ReadPackedEnum<SlimeAppearance.AppearanceSaveSet>();
-                SecondAppearance = reader.ReadPackedEnum<SlimeAppearance.AppearanceSaveSet>();
+                PrimaryAppearance = reader.ReadPackedEnum<SlimeAppearance.AppearanceSaveSet>();
+                SecondaryAppearance = reader.ReadPackedEnum<SlimeAppearance.AppearanceSaveSet>();
                 Radiancy = reader.ReadByte();
                 break;
 

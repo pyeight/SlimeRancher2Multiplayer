@@ -4,36 +4,34 @@ namespace SR2MP.Packets.Loading;
 
 internal partial class InitialActorsPacket : IPacket
 {
-    private static readonly ReadDel<ActorBase> ReadFunction = reader =>
-    {
-        var actorTypeEnum = reader.ReadEnum<ActorType>();
-        var actorType = actorTypes![actorTypeEnum];
-        var actor = (ActorBase)Activator.CreateInstance(actorType)!;
-
-        actor.Deserialise(reader);
-
-        return actor;
-    };
-
     public double WorldTime;
     public long StartingActorID;
-    public List<ActorBase> Actors;
+    public List<ActorBase> Actors = new();
 
     public PacketType Type => PacketType.InitialActors;
     public PacketReliability Reliability => PacketReliability.Reliable;
     public NetworkChannel Channel => NetworkChannel.ActorCritical;
 
-    public void Serialise(PacketWriter writer)
+    private static ActorBase ReadActor(PacketReader reader)
     {
-        writer.WritePackedLong(StartingActorID);
-        writer.WriteDouble(WorldTime);
-        writer.WriteList(Actors, PacketWriterDels.NetObject<ActorBase>.Writer);
+        var read = Create(reader.ReadEnum<ActorType>());
+
+        read.Deserialise(reader);
+
+        return read;
     }
 
-    public void Deserialise(PacketReader reader)
+    public void Serialise(PacketWriter output)
     {
-        StartingActorID = reader.ReadPackedLong();
-        WorldTime = reader.ReadDouble();
-        Actors = reader.ReadList(ReadFunction)!;
+        output.WriteDouble(WorldTime);
+        output.WritePackedLong(StartingActorID);
+        output.WriteList(Actors, PacketWriterDels.NetObject<ActorBase>.Writer);
+    }
+
+    public void Deserialise(PacketReader input)
+    {
+        WorldTime = input.ReadDouble();
+        StartingActorID = input.ReadPackedLong();
+        Actors = input.ReadList<ActorBase>(ReadActor)!;
     }
 }

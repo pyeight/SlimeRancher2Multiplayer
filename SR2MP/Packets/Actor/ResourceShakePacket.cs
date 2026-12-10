@@ -14,13 +14,13 @@ internal sealed class ResourceShakePacket : IPacket
 
     public void Serialise(PacketWriter writer)
     {
-        writer.WriteLong(ActorId.Value);
+        writer.WritePackedLong(ActorId.Value);
         writer.WriteFloat(Duration);
     }
 
     public void Deserialise(PacketReader reader)
     {
-        ActorId  = new ActorId(reader.ReadLong());
+        ActorId  = new ActorId(reader.ReadPackedLong());
         Duration = reader.ReadFloat();
     }
 }

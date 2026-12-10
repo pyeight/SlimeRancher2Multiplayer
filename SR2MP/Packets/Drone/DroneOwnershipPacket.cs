@@ -5,8 +5,15 @@ namespace SR2MP.Packets.Drone;
 internal sealed class DroneOwnershipPacket : IPacket
 {
     public long StationId;
-    public string ClaimerID = string.Empty;
-    public string PreviousOwnerID = string.Empty;
+
+    public string OwnerId = string.Empty;
+
+    public string SenderId = string.Empty;
+
+    /// <summary>
+    /// How many times the drone has changed hands
+    /// </summary>
+    public int Number;
 
     public PacketType Type => PacketType.DroneOwnership;
     public PacketReliability Reliability => PacketReliability.Reliable;
@@ -15,14 +22,16 @@ internal sealed class DroneOwnershipPacket : IPacket
     public void Serialise(PacketWriter writer)
     {
         writer.WritePackedLong(StationId);
-        writer.WriteString(ClaimerID);
-        writer.WriteString(PreviousOwnerID);
+        writer.WriteString(OwnerId);
+        writer.WriteString(SenderId);
+        writer.WritePackedInt(Number);
     }
 
     public void Deserialise(PacketReader reader)
     {
         StationId = reader.ReadPackedLong();
-        ClaimerID = reader.ReadPooledString()!;
-        PreviousOwnerID = reader.ReadPooledString()!;
+        OwnerId = reader.ReadPooledString()!;
+        SenderId = reader.ReadPooledString()!;
+        Number = reader.ReadPackedInt();
     }
 }

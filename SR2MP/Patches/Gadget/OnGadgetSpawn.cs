@@ -32,7 +32,7 @@ internal static class OnGadgetSpawn
         var packet = new ActorSpawnPacket()
         {
             ActorId = gadget.GetActorId(),
-            SceneGroup = (byte)NetworkSceneManager.GetPersistentID(sceneGroup),
+            SceneGroup = (byte)NetworkSceneManager.PersistentIdOf(sceneGroup),
             ActorType = type,
             Position = position,
             Rotation = rotation,

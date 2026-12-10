@@ -1,6 +1,6 @@
 using HarmonyLib;
 using SR2MP.Components.Actor;
-using SR2MP.Packets.Actor;
+using SR2MP.Shared.Managers;
 
 namespace SR2MP.Patches.Actor;
 
@@ -10,23 +10,13 @@ internal static class OnActorVacced
     public static void Prefix(Vacuumable __instance)
     {
         var networkActor = __instance.GetComponent<NetworkActor>();
-        
-        if (!networkActor) return;
 
-        networkActor.LocallyOwned = true;
-        networkActor.CurrentOwnerId = LocalID;
-    }
+        if (!networkActor || networkActor.LocallyOwned) return;
 
-    public static void Postfix(Vacuumable __instance)
-    {
-        var networkActor = __instance.GetComponent<NetworkActor>();
+        var actorId = networkActor.ActorId;
 
-        if (!networkActor) return;
-        
-        Main.SendToAllOrServer(new ActorTransferPacket
-        {
-            ActorId = __instance._identifiable.GetActorId(),
-            OwnerId = LocalID
-        });
+        if (actorId.Value == 0) return;
+
+        NetworkActorManager.ClaimOwnership(actorId);
     }
 }

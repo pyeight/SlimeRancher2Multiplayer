@@ -186,8 +186,7 @@ internal static partial class NetworkDroneManager
 
     internal static IEnumerator SetupInitialStation(DroneStationGadgetModel stationModel, InitialActorsPacket.DroneStation actorData)
     {
-        if (!string.IsNullOrEmpty(actorData.DroneOwnerId))
-            PendingOwners[actorData.ActorId] = actorData.DroneOwnerId;
+        Owners.Record(actorData.ActorId, actorData.DroneOwnerId, actorData.DroneOwnerNumber);
 
         yield return new WaitFrames(3);
 
@@ -203,22 +202,22 @@ internal static partial class NetworkDroneManager
         try
         {
             if (stationModel._type == DroneType.RANCH_DRONE &&
-                actorData.Ammo != null && actorData.Ammo.AmmoSlots.Count > 0)
+                actorData.Cargo != null && actorData.Cargo.AmmoSlots.Count > 0)
             {
                 var stationObj = stationModel.GetGameObject();
                 var station = stationObj ? stationObj!.GetComponentInChildren<DroneStation>() : null;
                 var ranchDrone = station ? station!.RanchDrone : null;
 
                 if (ranchDrone != null)
-                    ApplyDroneAmmo(ranchDrone, actorData.Ammo);
+                    ApplyDroneAmmo(ranchDrone, actorData.Cargo);
             }
 
-            var targetIdent = actorData.Task.TargetIdent != -1 &&
-                              ActorManager.ActorTypes.TryGetValue(actorData.Task.TargetIdent, out var type)
+            var targetIdent = actorData.Task.TargetTypeId != -1 &&
+                              ActorManager.ActorTypes.TryGetValue(actorData.Task.TargetTypeId, out var type)
                 ? type
                 : null;
 
-            ApplyDroneTask(stationModel, actorData.Task.Target, targetIdent, actorData.Task.Source, actorData.Task.Sink);
+            ApplyDroneTask(stationModel, actorData.Task.TargetKind, targetIdent, actorData.Task.SourceKind, actorData.Task.SinkKind);
         }
         catch (Exception ex)
         {

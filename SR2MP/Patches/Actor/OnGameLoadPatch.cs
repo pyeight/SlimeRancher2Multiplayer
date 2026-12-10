@@ -24,20 +24,21 @@ internal static class OnGameLoadPatch
             
             var networkComponent = transform.GetComponent<NetworkActor>();
 
+            NetworkActorManager.Owners.Record(actor.value.actorId.Value, LocalID, 0);
+
             if (networkComponent)
             {
-                networkComponent.CurrentOwnerId = LocalID;
+                networkComponent.LocallyOwned = true;
                 continue;
             }
             
             var networkComponent2 = transform.gameObject.AddComponent<NetworkActor>();
             networkComponent2.LocallyOwned = true;
-            networkComponent2.CurrentOwnerId = LocalID;
 
             ActorManager.Actors[actor.value.actorId.Value] = actor.value;
         }
 
         GameState._actorIdProvider._nextActorId =
-            NetworkActorManager.GetHighestActorIdInRange(0, ActorIdOffset) + 10;
+            NetworkActorManager.HighestActorIdBetween(0, ActorIdOffset) + 10;
     };
 }

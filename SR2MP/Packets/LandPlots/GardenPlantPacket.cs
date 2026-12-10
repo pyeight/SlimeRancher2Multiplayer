@@ -2,24 +2,14 @@ using SR2MP.Packets.Utils;
 
 namespace SR2MP.Packets.LandPlots;
 
-internal sealed class GardenPlantPacket : IPacket
+internal sealed class GardenPlantPacket() : FieldPacket(PacketType.GardenPlant, NetworkChannel.Landplots)
 {
-    public string ID;
+    public string ID = string.Empty;
     public int ActorType;
 
-    public PacketType Type => PacketType.GardenPlant;
-    public PacketReliability Reliability => PacketReliability.Reliable;
-    public NetworkChannel Channel => NetworkChannel.Landplots;
-
-    public void Serialise(PacketWriter writer)
+    protected override void Fields(FieldWire io)
     {
-        writer.WriteString(ID);
-        writer.WritePackedInt(ActorType);
-    }
-
-    public void Deserialise(PacketReader reader)
-    {
-        ID = reader.ReadPooledString()!;
-        ActorType = reader.ReadPackedInt();
+        io.PackedInt(ref ActorType);
+        io.Text(ref ID);
     }
 }

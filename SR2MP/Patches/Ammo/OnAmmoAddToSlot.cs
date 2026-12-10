@@ -5,11 +5,12 @@ using SR2MP.Shared.Managers;
 
 namespace SR2MP.Patches.Ammo
 {
-    [HarmonyPatch(typeof(AmmoSlotManager), nameof(AmmoSlotManager.MaybeAddToSpecificSlot),
-        typeof(AmmoSlot.AmmoMetadata), typeof(int), typeof(int), typeof(bool))]
+    [HarmonyPatch(declaringType: typeof(AmmoSlotManager), methodName: nameof(AmmoSlotManager.MaybeAddToSpecificSlot),
+        argumentTypes: new[] { typeof(AmmoSlot.AmmoMetadata), typeof(int), typeof(int), typeof(bool) })]
     internal static class OnAmmoAddToSlot
     {
-        public static void Postfix(AmmoSlotManager __instance, ref bool __result, AmmoSlot.AmmoMetadata metadata, int slotIdx, int count)
+        public static void Postfix(ref bool __result, AmmoSlot.AmmoMetadata metadata, int slotIdx, int count,
+            AmmoSlotManager __instance)
         {
             if ((!Main.Client.IsConnected && !Main.Server.IsRunning) || HandlingPacket) return;
 
@@ -18,10 +19,12 @@ namespace SR2MP.Patches.Ammo
             if (!__result)
                 return;
 
+            var typeId = NetworkActorManager.GetPersistentID(metadata.Id);
+
             var packet = new AmmoAddToSlotPacket()
             {
-                Identifiable = NetworkActorManager.GetPersistentID(metadata.Id),
                 SlotIndex = slotIdx,
+                Identifiable = typeId,
                 Count = count,
                 ID = __instance.GetPlotID()
             };

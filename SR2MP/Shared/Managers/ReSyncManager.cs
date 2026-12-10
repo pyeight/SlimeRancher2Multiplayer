@@ -1,7 +1,6 @@
 using System.Net;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
 using Il2CppMonomiPark.SlimeRancher.Economy;
-using Il2CppMonomiPark.SlimeRancher.Event;
 using Il2CppMonomiPark.SlimeRancher.Pedia;
 using Il2CppMonomiPark.SlimeRancher.Weather;
 using SR2MP.Components.UI;
@@ -10,10 +9,14 @@ using SR2MP.Packets.Ammo;
 using SR2MP.Packets.Economy;
 using SR2MP.Packets.Internal;
 using SR2MP.Packets.Loading;
+using SR2MP.Packets.Sanctuary;
+using SR2MP.Packets.Shop;
 using SR2MP.Packets.TreasurePod;
 using SR2MP.Packets.Utils;
 using SR2MP.Packets.World;
+using SR2MP.Shared.Session;
 using SR2MP.Shared.Utils;
+using SR2MP.Shared.Voice;
 
 namespace SR2MP.Shared.Managers;
 
@@ -65,7 +68,9 @@ internal sealed class ReSyncManager
                     p => (p.PlayerId, p.Username)),
                 Money = money,
                 RainbowMoney = rainbowMoney,
-                AllowCheats = Main.AllowCheats
+                AllowCheats = Main.AllowCheats,
+                VoiceProximity = VoiceSettings.Proximity,
+                SeparateUpgrades = SessionSettings.SeparateUpgrades
             };
             Main.Server.SendToClient(approvePacket, endPoint);
         });
@@ -75,27 +80,51 @@ internal sealed class ReSyncManager
         Execute("Switches",        () => SendSwitchesPacket(endPoint));
         Execute("Refinery",        () => SendRefineryPacket(endPoint));
         Execute("Pedia",           () => SendPediaPacket(endPoint));
+        Execute("Palettes",        () => SendPalettesPacket(endPoint));
+        Execute("Shop",            () => SendShopPacket(endPoint));
+        Execute("Sanctuary",       () => SendSanctuaryPacket(endPoint));
+        Execute("SanctuaryExtras", () => SendSanctuaryExtras(endPoint));
         Execute("Map",             () => SendMapPacket(endPoint));
         Execute("AccessDoors",     () => SendAccessDoorsPacket(endPoint));
         Execute("ResourceNodes",   () => SendResourceNodesPacket(endPoint));
         Execute("TreasurePods",    () => SendTreasurePodsPacket(endPoint));
-        Execute("Upgrades",        () => SendUpgradesPacket(endPoint));
+        if (!SessionSettings.SeparateUpgrades)
+            Execute("Upgrades",    () => SendUpgradesPacket(endPoint));
         Execute("DroneResources",  () => SendDroneResourcesPacket(endPoint));
-        Execute("Actors",          () => SendActorsPacket(endPoint, PlayerIdGenerator.GetPlayerIDNumber(playerId)));
+        Execute("Actors",          () => SendInitialActors(endPoint, playerId));
         Execute("GadgetLinks",     () => SendGadgetLinksPacket(endPoint));
         Execute("TeleporterLinks", () => SendTeleporterLinksPacket(endPoint));
         Execute("Prices",          () => SendPricesPacket(endPoint));
         Execute("Weather",         () => SendWeatherPacket(endPoint));
         Execute("PuzzleSlots",     () => SendPuzzleSlotsPacket(endPoint));
         Execute("PlortDepositors", () => SendPlortDepositorsPacket(endPoint));
+        Execute("HydroShowers",    () => SendHydroShowersPacket(endPoint));
         Execute("PrismaBarriers",  () => SendPrismaBarriersPacket(endPoint));
         Execute("DroneCloud",      () => SendDroneCloudPacket(endPoint));
-        Execute("Components",      () => SendComponentsPacket(endPoint));
+        if (!SessionSettings.SeparateUpgrades && !PlayerStateManager.HasStoredComponents(playerId))
+            Execute("Components",  () => SendComponentsPacket(endPoint));
         Execute("Conversations",   () => SendConversationsPacket(endPoint));
         Execute("EventsRaised",    () => SendEventsRaisedPacket(endPoint));
         Execute("Tornados",        () => SendTornadosPacket(endPoint));
+        Execute("GameSettings",    () => SendGameSettingsPacket(endPoint));
 
         SrLogger.LogMessage($"Player {playerId} resynced!", $"Player {playerId} ({endPoint}) resynced!");
+    }
+
+    private static void SendGameSettingsPacket(IPEndPoint client)
+    {
+        var settings = Object.FindObjectOfType<GameSettingsDirector>();
+
+        if (!settings) return;
+
+        Main.Server.SendToClient(new InitialGameSettingsPacket
+        {
+            TutorialsEnabled = settings!.TutorialsEnabled,
+            TarrEnabled = settings.TarrEnabled,
+            FeralEnabled = settings.FeralEnabled,
+            DamageMultiplier = settings.DamageMultiplier,
+            CompletedTutorials = MapEvents.CompletedTutorials().Cast<string?>().ToList()
+        }, client);
     }
 
     public void RequestResync()
@@ -104,9 +133,9 @@ internal sealed class ReSyncManager
         {
             var resyncPacket = new ResyncRequestPacket();
             Main.Client.SendPacket(resyncPacket);
-            MultiplayerUI.Instance.RegisterSystemMessage("Resync requested...",
+            ChatOverlay.Instance.RegisterSystemMessage("Resync requested...",
                 $"SYSTEM_RESYNC_REQUEST_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
-                MultiplayerUI.SystemMessageNormal);
+                ChatOverlay.SystemMessageNormal);
         }
     }
 
@@ -151,7 +180,8 @@ internal sealed class ReSyncManager
         Prepare("GordoSlimes",     CreateGordoSlimesPacket);
         Prepare("Switches",        CreateSwitchesPacket);
         Prepare("Plots",           CreatePlotsPacket);
-        Prepare("Upgrades",        CreateUpgradesPacket);
+        if (!SessionSettings.SeparateUpgrades)
+            Prepare("Upgrades",    CreateUpgradesPacket);
         Prepare("Refinery",        CreateRefineryPacket);
         Prepare("Pedia",           CreatePediaPacket);
         Prepare("Map",             CreateMapPacket);
@@ -161,8 +191,10 @@ internal sealed class ReSyncManager
         Prepare("Prices",          CreatePricesPacket);
         Prepare("PuzzleSlots",     CreatePuzzleSlotsPacket);
         Prepare("PlortDepositors", CreatePlortDepositorsPacket);
+        Prepare("HydroShowers",    CreateHydroShowersPacket);
         Prepare("PrismaBarriers",  CreatePrismaBarriersPacket);
-        Prepare("Components",      CreateComponentsPacket);
+        if (!SessionSettings.SeparateUpgrades)
+            Prepare("Components",  CreateComponentsPacket);
         Prepare("EventsRaised",    CreateEventsRaisedPacket);
 
         var money = 0;
@@ -198,7 +230,9 @@ internal sealed class ReSyncManager
                             p => (p.PlayerId, p.Username)),
                         Money = money,
                         RainbowMoney = rainbowMoney,
-                        AllowCheats = Main.AllowCheats
+                        AllowCheats = Main.AllowCheats,
+                        VoiceProximity = VoiceSettings.Proximity,
+                        SeparateUpgrades = SessionSettings.SeparateUpgrades
                     };
                     Main.Server.SendToClient(approvePacket, endPoint);
                 });
@@ -208,7 +242,7 @@ internal sealed class ReSyncManager
                 Execute(name, () => send(endPoint));
 
             Execute("Weather",         () => SendWeatherPacket(endPoint));
-            Execute("Actors",          () => SendActorsPacket(endPoint, PlayerIdGenerator.GetPlayerIDNumber(playerId)));
+            Execute("Actors",          () => SendInitialActors(endPoint, playerId));
             Execute("GadgetLinks",     () => SendGadgetLinksPacket(endPoint));
             Execute("TeleporterLinks", () => SendTeleporterLinksPacket(endPoint));
         }
@@ -220,7 +254,7 @@ internal sealed class ReSyncManager
             Username = "SYSTEM",
             Message = "The server issued a resync for all players.",
             MessageID = $"SYSTEM_RESYNC_ALL_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
-            MessageType = MultiplayerUI.SystemMessageConnect
+            MessageType = ChatOverlay.SystemMessageConnect
         };
         Main.Server.SendToAll(chatPacket);
     }
@@ -232,7 +266,7 @@ internal sealed class ReSyncManager
             Username = "SYSTEM",
             Message = "Resync is on cooldown. Please wait before requesting another resync.",
             MessageID = $"SYSTEM_RESYNC_COOLDOWN_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
-            MessageType = MultiplayerUI.SystemMessageDisconnect
+            MessageType = ChatOverlay.SystemMessageDisconnect
         };
         Main.Server.SendToClient(chatPacket, endPoint);
     }
@@ -244,7 +278,7 @@ internal sealed class ReSyncManager
             Username = "SYSTEM",
             Message = "Your client has been resynced.",
             MessageID = $"SYSTEM_RESYNC_DONE_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
-            MessageType = MultiplayerUI.SystemMessageConnect
+            MessageType = ChatOverlay.SystemMessageConnect
         };
         Main.Server.SendToClient(chatPacket, endPoint);
     }
@@ -256,15 +290,15 @@ internal sealed class ReSyncManager
             Username = "SYSTEM",
             Message = "Resync all is on cooldown. Please wait before resyncing all players.",
             MessageID = $"SYSTEM_RESYNCALL_COOLDOWN_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
-            MessageType = MultiplayerUI.SystemMessageDisconnect
+            MessageType = ChatOverlay.SystemMessageDisconnect
         };
-        MultiplayerUI.Instance.RegisterSystemMessage(chatPacket.Message, chatPacket.MessageID, chatPacket.MessageType);
+        ChatOverlay.Instance.RegisterSystemMessage(chatPacket.Message, chatPacket.MessageID, chatPacket.MessageType);
     }
 
     private static void SendUpgradesPacket(IPEndPoint client)
         => Main.Server.SendToClient(CreateUpgradesPacket(), client);
 
-    private static InitialUpgradesPacket CreateUpgradesPacket()
+    internal static InitialUpgradesPacket CreateUpgradesPacket()
     {
         var upgrades = new Dictionary<byte, sbyte>();
 
@@ -317,29 +351,159 @@ internal sealed class ReSyncManager
         var unlockedArray = Il2CppSystem.Linq.Enumerable
             .ToArray(unlocked.Cast<CppCollections.IEnumerable<PediaEntry>>());
 
-        var unlockedIDs = unlockedArray.Select(entry => entry.TryCast<PediaEntry>()?.PersistenceId).ToList();
+        var unlockedIDs = unlockedArray
+            .Select(entry => NetworkPediaManager.GetPersistenceId(entry.TryCast<PediaEntry>()))
+            .Where(id => id != null)
+            .ToList();
 
         return new InitialPediaPacket { Entries = unlockedIDs };
     }
 
-    private static void SendMapPacket(IPEndPoint client)
-        => Main.Server.SendToClient(CreateMapPacket(), client);
-
-    private static InitialMapPacket CreateMapPacket()
+    private static void SendSanctuaryExtras(IPEndPoint client)
     {
-        if (!SceneContext.Instance.eventDirector._model.table.TryGetValue(MapEventKey, out var maps))
+        var deco = NetworkSanctuaryManager.CaptureDeco();
+
+        if (deco != null) Main.Server.SendToClient(deco, client);
+
+        var radiant = new InitialRadiantPacket();
+        var model   = GameState?.GetRadiantSlimesModel();
+
+        if (model?.LostRadiantIdQueue != null && model.LostRadiantTimeQueue != null)
         {
-            maps = new CppCollections.Dictionary<string, EventRecordModel.Entry>();
-            SceneContext.Instance.eventDirector._model.table[MapEventKey] = maps;
+            radiant.LastReturned = model.LastTimeLostRadiantRespawned;
+
+            var times = new List<double>();
+
+            foreach (var time in model.LostRadiantTimeQueue) times.Add(time);
+
+            var index = 0;
+
+            foreach (var type in model.LostRadiantIdQueue)
+            {
+                if (type == null || index >= times.Count) break;
+
+                radiant.Types.Add(NetworkActorManager.GetPersistentID(type));
+                radiant.Times.Add(times[index++]);
+            }
         }
 
-        var mapsList = new List<string?>();
+        if (model != null)
+        {
+            radiant.LastCollected = model.LastTimeRadiantCollected;
 
-        foreach (var map in maps)
-            mapsList.Add(map.Key);
+            if (model.RadiantShuffleBags != null)
+            {
+                foreach (var pair in model.RadiantShuffleBags)
+                {
+                    if (pair.Key == null || pair.Value == null) continue;
 
-        return new InitialMapPacket { UnlockedNodes = mapsList };
+                    radiant.Bags.Add(new[] { NetworkActorManager.GetPersistentID(pair.Key), pair.Value.CurrentIndex, pair.Value.RadiantSpawnIndex, pair.Value.Size });
+                }
+            }
+
+            if (model.RadiantsCollected != null)
+            {
+                foreach (var pair in model.RadiantsCollected)
+                    if (pair.Key != null) radiant.Collected.Add((NetworkActorManager.GetPersistentID(pair.Key), pair.Value));
+            }
+        }
+
+        if (Main.SyncRadiants) Main.Server.SendToClient(radiant, client);
     }
+
+    private static void SendSanctuaryPacket(IPEndPoint client)
+        => Main.Server.SendToClient(CreateSanctuaryPacket(), client);
+
+    private static InitialSanctuaryPacket CreateSanctuaryPacket()
+    {
+        var packet = new InitialSanctuaryPacket();
+
+        var owned = NetworkSanctuaryManager.Inventory?._ownedThemes;
+
+        if (owned != null)
+        {
+            foreach (var theme in owned)
+                if (theme != null) packet.OwnedThemes.Add(theme.ReferenceId);
+        }
+
+        var rooms = GameState?.sanctuaryRooms;
+
+        if (rooms != null)
+        {
+            foreach (var pair in rooms)
+            {
+                var theme = pair.Value?.GetTheme();
+
+                if (theme != null) packet.Rooms.Add((pair.Key, theme.ReferenceId));
+            }
+        }
+
+        return packet;
+    }
+
+    private static void SendShopPacket(IPEndPoint client)
+        => Main.Server.SendToClient(CreateShopPacket(), client);
+
+    private static InitialShopPacket CreateShopPacket()
+    {
+        var packet = new InitialShopPacket { SeedBase = NetworkShopManager.OwnSeedBase };
+        var sets   = NetworkShopManager.Model?._shopPurchasesByCategory;
+
+        if (sets == null) return packet;
+
+        foreach (var pair in sets)
+        {
+            var set = pair.Value;
+
+            if (set == null) continue;
+
+            var category = new InitialShopPacket.Category { Id = pair.Key, Seed = set._seed };
+
+            if (set._purchases != null)
+            {
+                for (var i = 0; i < set._purchases.Count; i++)
+                {
+                    var entry = set._purchases[i];
+
+                    if (entry != null) category.Purchases.Add((entry._uniqueId.Id, (byte)entry._unlockType, entry._count));
+                }
+            }
+
+            packet.Categories.Add(category);
+        }
+
+        return packet;
+    }
+
+    private static void SendPalettesPacket(IPEndPoint client)
+        => Main.Server.SendToClient(CreatePalettesPacket(), client);
+
+    private static InitialPalettesPacket CreatePalettesPacket()
+    {
+        var owned = new List<string?>();
+        var director = NetworkPaletteManager.Director;
+
+        if (director?._palettes != null)
+        {
+            for (var i = 0; i < director._palettes.Count; i++)
+            {
+                var palette = director._palettes[i];
+
+                if (palette != null && director.IsOwned(palette)) owned.Add(palette.ReferenceId);
+            }
+        }
+
+        return new InitialPalettesPacket { Owned = owned };
+    }
+
+    private static void SendMapPacket(IPEndPoint client) => Main.Server.SendToClient(CreateMapPacket(), client);
+
+    private static InitialMapPacket CreateMapPacket()
+        => new()
+        {
+            UnlockedNodes = MapEvents.RevealedNodes().Cast<string?>().ToList(),
+            DiscoveredZones = MapEvents.DiscoveredZones().Cast<string?>().ToList()
+        };
 
     private static void SendEventsRaisedPacket(IPEndPoint client)
         => Main.Server.SendToClient(CreateEventsRaisedPacket(), client);
@@ -450,6 +614,27 @@ internal sealed class ReSyncManager
         return new InitialPlortDepositorsPacket { Depositors = depositorsList };
     }
 
+    private static void SendHydroShowersPacket(IPEndPoint client)
+        => Main.Server.SendToClient(CreateHydroShowersPacket(), client);
+
+    private static InitialHydroShowersPacket CreateHydroShowersPacket()
+    {
+        var showers = new List<InitialHydroShowersPacket.Shower>();
+
+        foreach (var (id, state) in NetworkHydroShowerManager.CurrentStates())
+        {
+            showers.Add(new InitialHydroShowersPacket.Shower
+            {
+                ID              = id,
+                DepositedAmount = state.DepositedAmount,
+                WaterUntil      = state.WaterUntil,
+                NextShower      = state.NextShower
+            });
+        }
+
+        return new InitialHydroShowersPacket { Showers = showers };
+    }
+
     private static void SendPrismaBarriersPacket(IPEndPoint client)
         => Main.Server.SendToClient(CreatePrismaBarriersPacket(), client);
 
@@ -469,35 +654,35 @@ internal sealed class ReSyncManager
         return new InitialPrismaBarriersPacket { Barriers = barriersList };
     }
 
-    private static void SendActorsPacket(IPEndPoint client, ushort playerIndex)
+    private static void SendInitialActors(IPEndPoint client, string playerId)
     {
-        var actorsList = new List<InitialActorsPacket.ActorBase>();
-
-        foreach (var (_, model) in ActorManager.Actors)
+        if (Net.PlayerIndex.SlotOf(playerId) is not { } playerIndex)
         {
-            if (model.TryCast<GadgetModel>(out _))
-                continue;
-            
-            if (NetworkDroneManager.IsDroneModel(model))
-                continue;
+            SrLogger.LogWarning($"{playerId} has no slot index, the world's actors were not sent");
+            return;
+        }
 
-            actorsList.Add(NetworkActorManager.CreateInitialActor(model));
+        var snapshot = new List<InitialActorsPacket.ActorBase>();
+
+        foreach (var model in ActorManager.Actors.Values)
+        {
+            var describedBelow = model.TryCast<GadgetModel>(out _) || NetworkDroneManager.IsDroneModel(model);
+
+            if (!describedBelow) snapshot.Add(NetworkActorManager.CreateInitialActor(model));
         }
 
         foreach (var model in GameState.AllGadgets())
         {
-            if (!model.TryCast<GadgetModel>(out var gadget))
-                continue;
-
-            actorsList.Add(NetworkActorManager.CreateInitialGadget(gadget));
+            if (model.TryCast<GadgetModel>(out var gadget))
+                snapshot.Add(NetworkActorManager.CreateInitialGadget(gadget));
         }
 
         var actorsPacket = new InitialActorsPacket
         {
             StartingActorID =
-                NetworkActorManager.GetHighestActorIdInRange((long)playerIndex * ActorIdOffset,
+                NetworkActorManager.HighestActorIdBetween((long)playerIndex * ActorIdOffset,
                     ((long)playerIndex * ActorIdOffset) + ActorIdOffset) + 10,
-            Actors = actorsList,
+            Actors = snapshot,
             WorldTime = GameState.world.worldTime
         };
 
@@ -562,8 +747,7 @@ internal sealed class ReSyncManager
             new InitialConversationsPacket { ConversationNames = NetworkConversationManager.GetPlayedConversations() },
             client);
 
-    private static void SendSwitchesPacket(IPEndPoint client)
-        => Main.Server.SendToClient(CreateSwitchesPacket(), client);
+    private static void SendSwitchesPacket(IPEndPoint client) => Main.Server.SendToClient(CreateSwitchesPacket(), client);
 
     private static InitialSwitchesPacket CreateSwitchesPacket()
     {
@@ -617,63 +801,74 @@ internal sealed class ReSyncManager
 
         foreach (var (id, plot) in GameState.landPlots)
         {
-            var (nextSpawnTime, storedWater, nextSpawnRipens) = NetworkGardenManager.GetGardenSpawnState(plot);
-            
-            INetObject? data = plot.typeId switch
+            try
             {
-                LandPlot.Id.GARDEN => new InitialLandPlotsPacket.GardenData
-                {
-                    Crop = plot.resourceGrowerDefinition == null
-                        ? 9
-                        : NetworkActorManager.GetPersistentID(plot.resourceGrowerDefinition._primaryResourceType!),
-                    NextSpawnTime = nextSpawnTime,
-                    StoredWater = storedWater,
-                    NextSpawnRipens = nextSpawnRipens,
-                },
-                LandPlot.Id.POND => new InitialLandPlotsPacket.CoopPondData
-                {
-                    CollectorAmmo = SerializeAmmo(plot.siloAmmo, PlortCollectorAmmo)
-                },
-                LandPlot.Id.COOP => new InitialLandPlotsPacket.CoopPondData
-                {
-                    CollectorAmmo = SerializeAmmo(plot.siloAmmo, CoopAmmo)
-                },
-                LandPlot.Id.INCINERATOR => new InitialLandPlotsPacket.IncineratorData
-                {
-                    AshLevel = plot.ashUnits,
-                    PlortCollectorAmmo = SerializeAmmo(plot.siloAmmo, PlortCollectorAmmo)
-                },
-                LandPlot.Id.SILO => new InitialLandPlotsPacket.SiloData
-                {
-                    SelectedSlots = plot.siloStorageIndices.ToList().ConvertAll(val => (byte)val),
-                    Ammo = SerializeAmmo(plot.siloAmmo, SiloAmmo)
-                },
-                LandPlot.Id.CORRAL => new InitialLandPlotsPacket.CorralData
-                {
-                    AutoFeederSpeed = (byte)plot.feederCycleSpeed,
-                    PlortCollectorAmmo = SerializeAmmo(plot.siloAmmo, PlortCollectorAmmo),
-                    AutoFeederAmmo = SerializeAmmo(plot.siloAmmo, FeederAmmo)
-                },
-                _ => null
-            };
-
-            landPlotsList.Add(new InitialLandPlotsPacket.BasePlot
+                landPlotsList.Add(CreatePlot(id, plot));
+            }
+            catch (Exception ex)
             {
-                ID = id,
-                Type = plot.typeId,
-                Upgrades = plot.upgrades,
-                Data = data
-            });
+                SrLogger.LogWarning($"Left land plot {id} ({plot.typeId}) out of the resync: {ex.Message}");
+            }
         }
 
         return new InitialLandPlotsPacket { LandPlots = landPlotsList };
     }
 
-    private static void SendPricesPacket(IPEndPoint client)
-        => Main.Server.SendToClient(CreatePricesPacket(), client);
+    private static InitialLandPlotsPacket.BasePlot CreatePlot(string id, LandPlotModel plot)
+    {
+        var (nextSpawnTime, storedWater, nextSpawnRipens) = NetworkGardenManager.GetGardenSpawnState(plot);
+
+        INetObject? data = plot.typeId switch
+        {
+            LandPlot.Id.GARDEN => new InitialLandPlotsPacket.GardenData
+            {
+                Crop = plot.resourceGrowerDefinition == null
+                    ? 9
+                    : NetworkActorManager.GetPersistentID(plot.resourceGrowerDefinition._primaryResourceType!),
+                NextSpawnTime = nextSpawnTime,
+                StoredWater = storedWater,
+                NextSpawnRipens = nextSpawnRipens,
+            },
+            LandPlot.Id.POND => new InitialLandPlotsPacket.CoopPondData
+            {
+                PondAmmo = SerializeAmmo(plot.siloAmmo, PlortCollectorAmmo)
+            },
+            LandPlot.Id.COOP => new InitialLandPlotsPacket.CoopPondData
+            {
+                PondAmmo = SerializeAmmo(plot.siloAmmo, CoopAmmo)
+            },
+            LandPlot.Id.INCINERATOR => new InitialLandPlotsPacket.IncineratorData
+            {
+                AshLevel = plot.ashUnits,
+                IncineratorAmmo = SerializeAmmo(plot.siloAmmo, PlortCollectorAmmo)
+            },
+            LandPlot.Id.SILO => new InitialLandPlotsPacket.SiloData
+            {
+                SelectedSlots = plot.siloStorageIndices.ToList().ConvertAll(val => (byte)val),
+                Ammo = SerializeAmmo(plot.siloAmmo, SiloAmmo)
+            },
+            LandPlot.Id.CORRAL => new InitialLandPlotsPacket.CorralData
+            {
+                AutoFeederSpeed = (byte)plot.feederCycleSpeed,
+                PlortAmmo = SerializeAmmo(plot.siloAmmo, PlortCollectorAmmo),
+                AutoFeederAmmo = SerializeAmmo(plot.siloAmmo, FeederAmmo)
+            },
+            _ => null
+        };
+
+        return new InitialLandPlotsPacket.BasePlot
+        {
+            ID = id,
+            Type = plot.typeId,
+            Upgrades = plot.upgrades,
+            Data = data
+        };
+    }
+
+    private static void SendPricesPacket(IPEndPoint client) => Main.Server.SendToClient(CreatePricesPacket(), client);
 
     private static MarketPricePacket CreatePricesPacket()
-        => new MarketPricePacket { Prices = MarketPricesArray! };
+        => new MarketPricePacket { Prices = CurrentPlortPrices! };
 
     private static void SendTreasurePodsPacket(IPEndPoint client)
         => Main.Server.SendToClient(CreateTreasurePodsPacket(), client);

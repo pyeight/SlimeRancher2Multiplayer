@@ -574,7 +574,7 @@ internal static partial class NetworkGadgetManager
                     {
                         SourceNodeId = sourceNode.NodeId,
                         DestinationNodeId = info.TeleporterNodeModel.NodeId,
-                        DestinationSceneGroup = (byte)NetworkSceneManager.GetPersistentID(info.SceneGroup)
+                        DestinationSceneGroup = (byte)NetworkSceneManager.PersistentIdOf(info.SceneGroup)
                     });
                 }
             }

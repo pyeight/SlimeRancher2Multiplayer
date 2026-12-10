@@ -61,7 +61,7 @@ internal sealed class InitialLandPlotsPacket : IPacket
 
         public readonly void Serialise(PacketWriter writer)
         {
-            writer.WriteInt(Crop);
+            writer.WritePackedInt(Crop);
             writer.WriteDouble(NextSpawnTime);
             writer.WriteFloat(StoredWater);
             writer.WriteBool(NextSpawnRipens);
@@ -69,7 +69,7 @@ internal sealed class InitialLandPlotsPacket : IPacket
 
         public void Deserialise(PacketReader reader)
         {
-            Crop = reader.ReadInt();
+            Crop = reader.ReadPackedInt();
             NextSpawnTime = reader.ReadDouble();
             StoredWater = reader.ReadFloat();
             NextSpawnRipens = reader.ReadBool();
@@ -96,64 +96,60 @@ internal sealed class InitialLandPlotsPacket : IPacket
 
     internal sealed class CorralData : INetObject
     {
-        public NetworkAmmo PlortCollectorAmmo;
+        public NetworkAmmo PlortAmmo;
         public NetworkAmmo AutoFeederAmmo;
         public byte AutoFeederSpeed;
 
         public void Serialise(PacketWriter writer)
         {
-            writer.WriteNetObject(PlortCollectorAmmo);
+            writer.WriteNetObject(PlortAmmo);
             writer.WriteNetObject(AutoFeederAmmo);
             writer.WriteByte(AutoFeederSpeed);
         }
 
         public void Deserialise(PacketReader reader)
         {
-            PlortCollectorAmmo = reader.ReadNetObject<NetworkAmmo>();
+            PlortAmmo = reader.ReadNetObject<NetworkAmmo>();
             AutoFeederAmmo = reader.ReadNetObject<NetworkAmmo>();
             AutoFeederSpeed = reader.ReadByte();
         }
     }
 
+    private static void WriteOptionalAmmo(PacketWriter writer, NetworkAmmo? ammo)
+    {
+        writer.WriteBool(ammo != null);
+
+        if (ammo != null) writer.WriteNetObject(ammo);
+    }
+
+    private static NetworkAmmo? ReadOptionalAmmo(PacketReader reader)
+        => reader.ReadBool() ? reader.ReadNetObject<NetworkAmmo>() : null;
+
     // Data for Coop or Pond
     internal sealed class CoopPondData : INetObject
     {
-        public NetworkAmmo? CollectorAmmo;
+        public NetworkAmmo? PondAmmo;
 
-        public  void Serialise(PacketWriter writer)
-        {
-            writer.WriteBool(CollectorAmmo != null);
-            if (CollectorAmmo != null)
-                writer.WriteNetObject(CollectorAmmo);
-        }
+        public void Serialise(PacketWriter writer) => WriteOptionalAmmo(writer, PondAmmo);
 
-        public void Deserialise(PacketReader reader)
-        {
-            if (reader.ReadBool())
-                CollectorAmmo = reader.ReadNetObject<NetworkAmmo>();
-        }
+        public void Deserialise(PacketReader reader) => PondAmmo = ReadOptionalAmmo(reader);
     }
 
     // Data for Incinerators
     internal sealed class IncineratorData : INetObject
     {
-        public NetworkAmmo? PlortCollectorAmmo;
+        public NetworkAmmo? IncineratorAmmo;
         public float AshLevel;
 
         public void Serialise(PacketWriter writer)
         {
-            writer.WriteBool(PlortCollectorAmmo != null);
-            if (PlortCollectorAmmo != null)
-                writer.WriteNetObject(PlortCollectorAmmo);
-            
+            WriteOptionalAmmo(writer, IncineratorAmmo);
             writer.WriteFloat(AshLevel);
         }
 
         public void Deserialise(PacketReader reader)
         {
-            if (reader.ReadBool())
-                PlortCollectorAmmo = reader.ReadNetObject<NetworkAmmo>();
-            
+            IncineratorAmmo = ReadOptionalAmmo(reader);
             AshLevel = reader.ReadFloat();
         }
     }

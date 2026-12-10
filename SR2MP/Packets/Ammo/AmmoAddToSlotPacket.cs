@@ -1,34 +1,21 @@
-﻿using SR2MP.Packets.Utils;
+using SR2MP.Packets.Utils;
 
 namespace SR2MP.Packets.Ammo;
 
-internal sealed class AmmoAddToSlotPacket : IPacket
+internal sealed class AmmoAddToSlotPacket() : FieldPacket(PacketType.AmmoAddToSlot, NetworkChannel.Ammo)
 {
     public int Identifiable;
     public int SlotIndex;
     public int Count;
-    public bool Radiant;
+    public bool WasRadiant;
     public string? ID;
 
-    public PacketType Type => PacketType.AmmoAddToSlot;
-    public PacketReliability Reliability => PacketReliability.Reliable;
-    public NetworkChannel Channel => NetworkChannel.Ammo;
-
-    public void Serialise(PacketWriter writer)
+    protected override void Fields(FieldWire io)
     {
-        writer.WritePackedInt(Identifiable);
-        writer.WritePackedInt(SlotIndex);
-        writer.WritePackedInt(Count);
-        writer.WritePackedBool(Radiant);
-        writer.WriteString(ID);
-    }
-
-    public void Deserialise(PacketReader reader)
-    {
-        Identifiable = reader.ReadPackedInt();
-        SlotIndex = reader.ReadPackedInt();
-        Count = reader.ReadPackedInt();
-        Radiant = reader.ReadPackedBool();
-        ID = reader.ReadPooledString();
+        io.PackedInt(ref Identifiable);
+        io.PackedInt(ref SlotIndex);
+        io.PackedInt(ref Count);
+        io.PackedFlag(ref WasRadiant);
+        io.MaybeText(ref ID);
     }
 }

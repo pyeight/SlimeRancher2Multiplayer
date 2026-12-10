@@ -18,7 +18,7 @@ internal static class OnDroneResourceUpdate
         {
             Main.SendToAllOrServer(new DroneResourcePacket
             {
-                Scene = NetworkSceneManager.GetPersistentID(__instance.SceneGroup),
+                Scene = NetworkSceneManager.PersistentIdOf(__instance.SceneGroup),
                 Index = index,
                 Entry = NetworkDroneManager.CreateEntry(updatedData)
             });
