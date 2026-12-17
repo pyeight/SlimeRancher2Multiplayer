@@ -9,10 +9,15 @@ internal sealed class ForceTimeScale : MonoBehaviour
     public float TimeScale = 1f;
     public float LoadingTimeScale;
 
+    internal static float SessionScale { get; set; } = 1f;
+
     public void Update()
     {
         if (!Main.Server.IsRunning && !Main.Client.IsConnected)
+        {
+            Shared.Managers.CommandSync.Reset();
             return;
+        }
 
         if (GameContext.Instance.InputDirector._paused.Map.enabled)
         {
@@ -27,6 +32,6 @@ internal sealed class ForceTimeScale : MonoBehaviour
 
         var loading = SystemContext.Instance.SceneLoader.IsSceneLoadInProgress;
 
-        UnityEngine.Time.timeScale = loading ? LoadingTimeScale : TimeScale;
+        UnityEngine.Time.timeScale = loading ? LoadingTimeScale : TimeScale * SessionScale;
     }
 }

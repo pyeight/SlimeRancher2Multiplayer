@@ -26,7 +26,7 @@ internal static class ConsoleCheatPatch
             var spaces = c.Contains(' ');
             var cmd = spaces ? c[..c.IndexOf(' ')] : c;
 
-            if (!CheatCommands.Contains(cmd))
+            if (!Shared.Managers.CommandSync.IsCheat(cmd))
                 continue;
             containsCheat = true;
             break;
