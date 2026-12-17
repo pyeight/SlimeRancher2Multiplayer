@@ -23,7 +23,6 @@
 
 using HarmonyLib;
 using Il2CppMonomiPark.SlimeRancher.Damage;
-using Il2CppMonomiPark.SlimeRancher.Slime.Tangle;
 using SR2MP.Components.Actor;
 using SR2MP.Packets.Actor;
 

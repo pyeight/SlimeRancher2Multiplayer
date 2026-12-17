@@ -22,7 +22,6 @@
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
-using Il2CppMonomiPark.SlimeRancher.UI;
 using Il2CppTMPro;
 using SR2MP.Shared.Managers;
 using SR2MP.Shared.Utils;
