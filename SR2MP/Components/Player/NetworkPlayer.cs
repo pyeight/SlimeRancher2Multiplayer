@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 75b3967493110f04e8a6d76631c8cead  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 3ed249d3ba36a55bf23bd62492a6a0f1  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 3ed249d3ba36a55b05b848443e13d427  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppMonomiPark.SlimeRancher.Player.CharacterController;
@@ -231,7 +231,7 @@ internal partial class NetworkPlayer : MonoBehaviour
 
             ReportInventoryChange();
             SR2MP.Patches.Player.OnJetpack.Tick();
-            SR2MP.Patches.GordoSlime.RemoteGordoHails.Tick();
+            SR2MP.Patches.GordoSlime.RemoteGordoMouth.Tick();
         }
 
         if (transformTimer >= 0f)
