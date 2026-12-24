@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 396db5c3868d2bc914b4130b77197dd1  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 046a51966d0c9b6b0dd261c804d2da0c  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 046a51966d0c9b6b958b1d632b12a675  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections;
@@ -145,9 +145,9 @@ internal static class OnActorSpawn
     }
 
     public static void Postfix(GameObject __result, GameObject original, SceneGroup sceneGroup,
-        Look appearance = Look.NONE, Look secondAppearance = Look.NONE)
+        bool __runOriginal, Look appearance = Look.NONE, Look secondAppearance = Look.NONE)
     {
-        if (HandlingPacket) return;
+        if (!__runOriginal || HandlingPacket) return;
 
         if (!Main.Server.IsRunning && !Main.Client.IsConnected) return;
 
