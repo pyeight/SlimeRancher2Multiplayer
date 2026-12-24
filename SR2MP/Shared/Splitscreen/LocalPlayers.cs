@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: c5e594aa254191a109a611ed375bb0f3  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 1833ac4edb572389eadba97d0467cf4d  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 1833ac4edb572389b6fae4fc74359e68  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Diagnostics;
