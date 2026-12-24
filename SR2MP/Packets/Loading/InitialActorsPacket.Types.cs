@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 42e850cbe5c9dac7a3a116c104c0a7b7  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 6543871b51e09e95e8e4b65f7acf5f64  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 6543871b51e09e95be497df015fc891a  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppMonomiPark.SlimeRancher.DataModel;
@@ -80,6 +80,8 @@ internal partial class InitialActorsPacket
         /// </summary>
         public int OwnerNumber;
 
+        public ActorClocks Clocks;
+
         private int ownerSlot;
 
         protected virtual ActorType Type => ActorType.Basic;
@@ -93,6 +95,7 @@ internal partial class InitialActorsPacket
             io.Rotation(ref Rotation);
             io.PackedInt(ref ownerSlot);
             io.PackedInt(ref OwnerNumber);
+            io.Object(ref Clocks);
         }
 
         public void Serialise(PacketWriter sink)
@@ -121,6 +124,86 @@ internal partial class InitialActorsPacket
         }
     }
     
+    /// <summary>
+    /// When an actor does what it does
+    /// </summary>
+    internal struct ActorClocks : INetObject
+    {
+        private double? expires;
+        private double? bursts;
+        private double? growsUp;
+        private double? breeds;
+        private double? laysEgg;
+
+        internal static ActorClocks Of(ActorModel model)
+        {
+            var clocks = new ActorClocks { bursts = Known(model.unstableBurstTime) };
+
+            if (model.destroyTime > 0d) clocks.expires = Known(model.destroyTime);
+
+            if (model.TryCast<AnimalModel>() is { } animal)
+            {
+                clocks.growsUp = Known(animal.transformTime);
+                clocks.breeds = Ahead(animal.nextReproduceTime);
+            }
+            else if (model.TryCast<SlimeModel>() is { spawnTimeSet: true } slime)
+            {
+                clocks.laysEgg = Ahead(slime.spawnTime);
+            }
+
+            return clocks;
+        }
+
+        internal readonly void Give(IdentifiableModel identifiable)
+        {
+            if (identifiable.TryCast<ActorModel>() is not { } model) return;
+
+            if (expires is { } end) model.destroyTime = end;
+            if (bursts is { } burst) model.unstableBurstTime = burst;
+
+            if (model.TryCast<AnimalModel>() is { } animal)
+            {
+                if (growsUp is { } grown) animal.transformTime = grown;
+                if (breeds is { } next) animal.nextReproduceTime = next;
+            }
+            else if (laysEgg is { } egg && model.TryCast<SlimeModel>() is { } slime)
+            {
+                slime.spawnTime = egg;
+                slime.spawnTimeSet = true;
+            }
+        }
+
+        private static double? Known(double time) => double.IsFinite(time) ? time : null;
+
+        private static double? Ahead(double time) => double.IsFinite(time) && time > GameState.world.worldTime ? time : null;
+
+        public readonly void Serialise(PacketWriter writer)
+        {
+            Write(writer, expires);
+            Write(writer, bursts);
+            Write(writer, growsUp);
+            Write(writer, breeds);
+            Write(writer, laysEgg);
+        }
+
+        public void Deserialise(PacketReader reader)
+        {
+            expires = Read(reader);
+            bursts = Read(reader);
+            growsUp = Read(reader);
+            breeds = Read(reader);
+            laysEgg = Read(reader);
+        }
+
+        private static void Write(PacketWriter writer, double? time)
+        {
+            writer.WritePackedBool(time.HasValue);
+            if (time is { } known) writer.WriteDouble(known);
+        }
+
+        private static double? Read(PacketReader reader) => reader.ReadPackedBool() ? Known(reader.ReadDouble()) : null;
+    }
+
     internal abstract class Destroyable : ActorBase
     {
         public double DestroyTime;
@@ -136,6 +219,7 @@ internal partial class InitialActorsPacket
     {
         public float4 Emotions;
         public bool Sleeping;
+        public bool Feral;
         public int Radiancy;
         public SlimeAppearance.AppearanceSaveSet PrimaryAppearance;
         public SlimeAppearance.AppearanceSaveSet SecondaryAppearance;
@@ -146,6 +230,7 @@ internal partial class InitialActorsPacket
         {
             base.Fields(io);
             io.Flag(ref Sleeping);
+            io.Flag(ref Feral);
             io.PackedInt(ref Radiancy);
             io.Quad(ref Emotions);
             io.PackedKind(ref PrimaryAppearance);
@@ -236,12 +321,19 @@ internal partial class InitialActorsPacket
     {
         public double ChargeupTime;
 
+        public double BehaviorEndTime;
+
+        // part of the world, nobody placed it
+        public bool PrePlaced;
+
         protected override ActorType Type => ActorType.Gadget;
 
         protected override void Fields(FieldWire io)
         {
             base.Fields(io);
+            io.Flag(ref PrePlaced);
             io.Double(ref ChargeupTime);
+            io.Double(ref BehaviorEndTime);
         }
     }
 
