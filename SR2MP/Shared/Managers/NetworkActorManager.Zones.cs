@@ -18,10 +18,13 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 912aa098a56fd7b4aec0bbfdfba5f10c  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 4840ab1dfdb9cbc7935fb80bdfd85350  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 4840ab1dfdb9cbc7d5d1b2e8a449c1d0  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppMonomiPark.SlimeRancher.DataModel;
+using Il2CppMonomiPark.SlimeRancher.Player.PlayerItems;
+using Il2CppMonomiPark.SlimeRancher.Regions;
+using SR2MP.Packets.Actor;
 using SR2MP.Packets.Loading;
 using SR2MP.Shared.Utils;
 
@@ -100,5 +103,103 @@ internal sealed partial class NetworkActorManager
         }
 
         if (added > 0) SrLogger.LogDebug($"Added {added} actors of this zone from the host");
+    }
+
+    private static long carried;
+
+    private static ActorModel? HeldByVac()
+    {
+        var player = SceneContext.Instance?.Player;
+        var vac = player ? player!.GetComponent<PlayerItemController>()?._vacuumItem : null;
+
+        return vac && vac!._held ? vac._held.GetComponent<IdentifiableActor>()?._model : null;
+    }
+
+    /// <summary>
+    /// Remembers what actor the vacpack holds 
+    /// </summary>
+    private static void RememberCarried() => carried = InPlayingSession && HeldByVac() is { } held ? held.actorId.Value : 0;
+
+    /// <summary>
+    /// Broadcasts what actor the vacpack holds
+    /// </summary>
+    private static void AnnounceCarried()
+    {
+        var actorId = HeldByVac()?.actorId ?? new ActorId(carried);
+        carried = 0;
+
+        if (actorId.Value == 0 || !GameState.TryGetIdentifiableModel(actorId, out var known)) return;
+        if (known.TryCast<ActorModel>() is not { } model) return;
+
+        var body = model.GetGameObject();
+
+        ClaimOwnership(actorId);
+
+        Main.SendToAllOrServer(new ActorZonePacket
+        {
+            ActorId = actorId.Value,
+            SceneGroup = NetworkSceneManager.PersistentIdOf(model.sceneGroup),
+            Position = body ? body.transform.position : model.lastPosition,
+            Rotation = body ? body.transform.rotation : model.lastRotation
+        });
+    }
+
+    private const float RegionCheckDistance = 1f;
+
+    /// <summary>
+    /// Moves an actor that is hibernating
+    /// </summary>
+    internal static void MoveAsleep(GameObject body, RegionMember? region, Vector3 position, Quaternion rotation)
+    {
+        body.transform.SetPositionAndRotation(position, rotation);
+
+        if (!region || !region!._hibernating) return;
+        if ((region._lastMemberCheckPos - position).sqrMagnitude < RegionCheckDistance * RegionCheckDistance) return;
+
+        region.UpdateRegionMembership(true, position);
+    }
+
+    /// <summary>
+    /// Moves an actor somebody carried into another zone
+    /// </summary>
+    internal static void MoveToZone(ActorZonePacket packet)
+    {
+        var zone = NetworkSceneManager.GetSceneGroup(packet.SceneGroup);
+        var here = NetworkSceneManager.IsSceneGroupLoaded(zone);
+        var actorId = new ActorId(packet.ActorId);
+
+        if (!GameState.TryGetIdentifiableModel(actorId, out var model) || model?.TryCast<ActorModel>() is not { } actor)
+        {
+            if (here) RequestZone();
+            return;
+        }
+
+        actor.sceneGroup   = zone;
+        actor.lastPosition = packet.Position;
+        actor.lastRotation = packet.Rotation;
+
+        var body = actor.GetGameObject();
+
+        if (!here)
+        {
+            if (!body) return;
+
+            if (actor.TryGetNetworkComponent(out var leaving)) leaving.LocallyOwned = false;
+            Object.Destroy(body);
+            return;
+        }
+
+        if (body)
+        {
+            if (Owners.OwnerOf(packet.ActorId) != LocalID)
+                MoveAsleep(body, body.GetComponent<RegionMember>(), packet.Position, packet.Rotation);
+            return;
+        }
+
+        if (Materialise(actor, actorId, packet.Position, packet.Rotation, out _) == null) return;
+        if (actor.TryCast<SlimeModel>() is not { } slime) return;
+
+        ApplyRadiancy(slime);
+        StartCoroutine(EnsureSlimeAppearance(slime));
     }
 }

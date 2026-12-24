@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 1ef398110253e669c9afee669407422c  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: b019948af3c34742840e8b428a665a48  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: b019948af3c34742d920c4ab4291a625  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections;
@@ -120,6 +120,15 @@ internal sealed partial class NetworkActorManager
             {
                 SrLogger.LogDebug($"Ranch guard failed: {ex.Message}");
             }
+
+            try
+            {
+                NetworkGameSettingsManager.Tick();
+            }
+            catch (Exception ex)
+            {
+                SrLogger.LogDebug($"Could not settle the world's settings: {ex.Message}");
+            }
         }
     }
 
@@ -130,6 +139,7 @@ internal sealed partial class NetworkActorManager
             yield return new WaitForSceneGroupLoad(waitWhileLoading: false);
 
             NetworkZoneManager.Rebuilding = true;
+            RememberCarried();
 
             yield return new WaitForSceneGroupLoad();
 
@@ -155,7 +165,7 @@ internal sealed partial class NetworkActorManager
         RebuildZoneActors(model!, SystemContext.Instance.SceneLoader.CurrentSceneGroup);
 
         TakeOwnershipOfNearby(false, true);
-
+        AnnounceCarried();
         RequestZone();
 
         try
@@ -174,39 +184,69 @@ internal sealed partial class NetworkActorManager
         {
             var identifiable = entry.value;
 
-            if (identifiable.ident.IsPlayer || identifiable.TryCast<ActorModel>() == null) continue;
-
-            var leftover = identifiable.GetGameObject();
-
-            if (!leftover) continue;
-
-            Object.Destroy(leftover);
-            Actors.Remove(identifiable.actorId.Value);
-        }
-
-        foreach (var entry in gameModel.identifiables)
-        {
-            var identifiable = entry.value;
-
             if (identifiable.ident.IsPlayer) continue;
 
             var actor = identifiable.TryCast<ActorModel>();
 
-            if (actor == null || !actor.ident.prefab || identifiable.sceneGroup != zone) continue;
+            if (actor == null) continue;
 
+            try
+            {
+                var body = actor.GetGameObject();
+
+                if (identifiable.sceneGroup != zone)
+                {
+                    if (!body) continue;
+
+                    if (actor.TryGetNetworkComponent(out var leaving) && leaving.LocallyOwned) Release(actor.actorId);
+
+                    Object.Destroy(body);
+                    Actors.Remove(actor.actorId.Value);
+                    continue;
+                }
+
+                if (!actor.ident.prefab) continue;
+
+                if (identifiable.TryCast<SlimeModel>() is { isStatue: true }) continue;
+
+                ShowZoneActor(actor, body);
+            }
+            catch (Exception ex)
+            {
+                SrLogger.LogWarning($"Could not rebuild actor {identifiable.actorId.Value} of this zone: {ex.Message}");
+            }
+        }
+    }
+
+    private void ShowZoneActor(ActorModel actor, GameObject? body)
+    {
+        if (!body)
+        {
             HandlingPacket = true;
-            var body = InstantiationHelpers.InstantiateActorFromModel(actor);
-            HandlingPacket = false;
 
-            if (!body) continue;
+            try
+            {
+                body = InstantiationHelpers.InstantiateActorFromModel(actor);
+            }
+            finally
+            {
+                HandlingPacket = false;
+            }
 
-            var network = body.AddComponent<NetworkActor>();
+            if (!body) return;
+        }
 
+        var network = body!.GetComponent<NetworkActor>();
+        if (!network) network = body.AddComponent<NetworkActor>();
+
+        if (Owners.OwnerOf(actor.actorId.Value) != LocalID)
+        {
+            body.transform.SetPositionAndRotation(actor.lastPosition, actor.lastRotation);
             network.previousPosition = network.nextPosition = actor.lastPosition;
             network.previousRotation = network.nextRotation = actor.lastRotation;
-
-            Actors.Add(actor.actorId.Value, actor);
         }
+
+        Actors[actor.actorId.Value] = actor;
     }
 
     private static bool ActorIDAlreadyInUse(ActorId id)

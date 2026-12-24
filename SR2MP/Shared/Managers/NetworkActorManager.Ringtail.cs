@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 48e3995f335a9df95002a1013efcca3b  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 341bc2ced1b437ab4e99836f5d65c46b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 341bc2ced1b437abdaa37253b23721e3  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppMonomiPark.SlimeRancher.DataModel;
@@ -204,7 +204,7 @@ internal sealed partial class NetworkActorManager
                 slime.lastPosition = packet.Position;
                 slime.lastRotation = packet.Rotation;
 
-                InstantiationHelpers.InstantiateActorFromModel(slime);
+                if (NetworkSceneManager.IsSceneGroupLoaded(slime.sceneGroup)) InstantiationHelpers.InstantiateActorFromModel(slime);
             }
         }
         finally
@@ -313,7 +313,7 @@ internal sealed partial class NetworkActorManager
 
         if (slime == null) return null;
 
-        slime.Emotions = emotions;
+        SetEmotions(slime, emotions);
         slime.firstAppearanceSaveSet = first;
         slime.secondAppearanceSaveSet = second;
 
