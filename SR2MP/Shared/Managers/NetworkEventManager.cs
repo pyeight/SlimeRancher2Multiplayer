@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: e1558eb240ea8ecde11f020f9d03ca1e  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 240cc07687b290a24a07c40622764148  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 240cc07687b290a2c211057bd76f1bc6  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppMonomiPark.SlimeRancher.Event;
@@ -78,7 +78,7 @@ internal static class NetworkEventManager
     private const string GiftKey = "Gift";
 
     // These have a sync of their own
-    private static readonly HashSet<string> TimeOnlyKeys = new(StringComparer.Ordinal) { "convoPlayed", "zoneUnlocked" };
+    private static readonly HashSet<string> TimeOnlyKeys = new(StringComparer.Ordinal) { NetworkConversationManager.PlayedEventKey, "zoneUnlocked" };
 
     // World time
     private const double DaySeconds = 86400d;
@@ -149,6 +149,8 @@ internal static class NetworkEventManager
             Raise(eventKey, dataKey);
         else if (FindRecord(eventKey, dataKey) is { } record)
             record.updatedGameTime = SceneContext.Instance.TimeDirector.WorldTime();
+
+        if (eventKey == NetworkResearchDroneManager.ReadEventKey) NetworkResearchDroneManager.MarkRead(dataKey);
     }
 
     private static EventRecordModel.Entry? FindRecord(string eventKey, string dataKey)
@@ -167,7 +169,6 @@ internal static class NetworkEventManager
             else
                 RaiseByKeys(eventKey, dataKey);
 
-            if (eventKey == NetworkResearchDroneManager.ReadEventKey) NetworkResearchDroneManager.MarkRead(dataKey);
         }
         finally
         {
@@ -191,7 +192,9 @@ internal static class NetworkEventManager
     /// </summary>
     internal static void ApplyInitial(InitialEventsRaisedPacket.Entry entry)
     {
-        if (!TimeOnlyKeys.Contains(entry.EventKey) && !HasRaised(entry.EventKey, entry.DataKey)) Raise(entry.EventKey, entry.DataKey);
+        if (entry.EventKey == NetworkConversationManager.PlayedEventKey) NetworkConversationManager.ApplyRecorded(entry.DataKey);
+        else if (!TimeOnlyKeys.Contains(entry.EventKey) && !HasRaised(entry.EventKey, entry.DataKey)) Raise(entry.EventKey, entry.DataKey);
+        if (entry.EventKey == NetworkResearchDroneManager.ReadEventKey) NetworkResearchDroneManager.MarkRead(entry.DataKey);
         if (FindRecord(entry.EventKey, entry.DataKey) is not { } record) return;
 
         record.createdGameTime = entry.FirstTime;
