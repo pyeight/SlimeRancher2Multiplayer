@@ -18,9 +18,10 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: ff0012f08bd781cf491c06e7cbd05757  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 75093042cecc2162ed5f9c564b5ae6ac  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 75093042cecc21626860c3afc6c9b425  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
+using Il2CppInterop.Runtime.Attributes;
 using SR2MP.Packets.Actor;
 using SR2MP.Shared.Utils;
 
@@ -50,6 +51,7 @@ internal sealed partial class NetworkActor
     private const float RotationEpsilon = 1f;      // degrees
     private const float VelocityEpsilon = 0.05f;
 
+    [HideFromIl2Cpp]
     public void OnNetworkWorldUpdate(ActorUpdate update)
     {
         if (LocallyOwned || IsDestroyed)
