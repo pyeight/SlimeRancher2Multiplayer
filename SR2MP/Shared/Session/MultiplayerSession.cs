@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 1ee1c4922220a37fad28fd05854c99be  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 3ebe422bfb80706bc15b66bb999e27b9  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 3ebe422bfb80706b498b4e49e70bfbbd  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections;
@@ -26,11 +26,14 @@ using System.Net;
 using MelonLoader.Utils;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
 using Il2CppMonomiPark.SlimeRancher.Options;
+using Il2CppMonomiPark.SlimeRancher.Script.UI.Pause;
 using SR2MP.Client.Managers;
 using SR2MP.Components.Player;
 using SR2MP.Components.UI;
 using SR2MP.Components.UI.Native;
 using SR2MP.Net;
+using SR2MP.Shared.ModSupport;
+using SR2MP.Shared.Splitscreen;
 using SR2MP.Shared.Utils;
 
 namespace SR2MP.Shared.Session;
@@ -38,7 +41,7 @@ namespace SR2MP.Shared.Session;
 /// <summary>
 /// Hosting and joining (without any UI) and the commands
 /// </summary>
-internal static class MultiplayerSession
+internal static partial class MultiplayerSession
 {
     internal static event Action? OnStateChanged;
 
@@ -60,8 +63,10 @@ internal static class MultiplayerSession
 
         HostPassword = password;
 
-        if (Main.Server.IsRunning)
-            Main.Server.SetPassword(HostPassword);
+        if (!Main.Server.IsRunning) return;
+
+        Main.Server.SetPassword(HostPassword);
+        Net.Steam.SteamLobbies.Refresh();
     }
 
     /// <summary>
@@ -173,7 +178,10 @@ internal static class MultiplayerSession
     {
         Main.StoreConfigValue("world_name", name.Trim());
 
-        if (Main.Server.IsRunning) Main.Server.SetName(Main.WorldName);
+        if (!Main.Server.IsRunning) return;
+
+        Main.Server.SetName(Main.WorldName);
+        Net.Steam.SteamLobbies.Refresh();
     }
 
     internal static void Host(ushort port)
@@ -211,6 +219,8 @@ internal static class MultiplayerSession
             }
 
             PublishSession(true, null);
+
+            if (Main.OpenOnSteam && Net.Steam.SteamLobbies.Available) OpenSteamLobby();
         });
     }
 
@@ -270,6 +280,8 @@ internal static class MultiplayerSession
                 else
                     Error = $"{error} Players can still join with your address and port";
 
+                Net.Steam.SteamLobbies.Refresh();
+
                 Changed();
             });
         });
@@ -295,7 +307,10 @@ internal static class MultiplayerSession
 
     internal static void StopHosting()
     {
+        LocalPlayers.EndSession();
         Main.Server.Close();
+
+        SteamOnly = false;
 
         Clear();
     }
@@ -312,7 +327,7 @@ internal static class MultiplayerSession
             return;
         }
 
-        OnlineGate.Require(() => RunInWorld(() => JoinByCode(code, password)), Fail);
+        OnlineGate.Require(() => RunInWorld(() => JoinByCode(code, password), true), Fail);
     }
 
     /// <summary>
@@ -351,7 +366,7 @@ internal static class MultiplayerSession
                     Changed();
                 });
             });
-        });
+        }, true);
     }
 
     private static void JoinByCode(string code, string password)
@@ -415,7 +430,7 @@ internal static class MultiplayerSession
         Status = "Connecting...";
         Changed();
 
-        RunInWorld(() => Main.Client.Connect(ip, port, password));
+        RunInWorld(() => Main.Client.Connect(ip, port, password), true);
     }
 
     private static string? Resolve(string host)
@@ -441,10 +456,16 @@ internal static class MultiplayerSession
         return null;
     }
 
+    private static int freshWorld;
+
+    private static int CurrentWorld => inGame && SceneContext.Instance ? SceneContext.Instance.GetInstanceID() : 0;
+
     /// <summary>
     /// Does <paramref name="action"/> in a world, this one or the multiplayer save once it's loaded
     /// </summary>
-    private static void RunInWorld(Action action)
+    /// <param name="action"> What to do there </param>
+    /// <param name="joining"> Whether it joins someone, which leaves the current world first </param>
+    private static void RunInWorld(Action action, bool joining = false)
     {
         if (!subscribedToConnected)
         {
@@ -453,17 +474,90 @@ internal static class MultiplayerSession
             Main.Client.OnConnected += _ => MainThreadDispatcher.Instance.Enqueue(() =>
             {
                 MultiplayerMenu.ForgetPasswordPrompt();
+                freshWorld = 0;
                 Clear();
             });
         }
 
-        if (inGame)
+        if (StarlightMods.Blockers is { Count: > 0 } blockers)
+        {
+            Fail($"These mods don't work in multiplayer, remove them first: {string.Join(", ", blockers)}");
+            return;
+        }
+
+        if (inGame && (!joining || CurrentWorld == freshWorld))
         {
             MultiplayerMenu.CloseForSession();
             Invoke(action);
             return;
         }
 
+        if (inGame)
+        {
+            LeaveWorldFor(action);
+            return;
+        }
+
+        OpenMultiplayerSave(action);
+    }
+
+    private const float LeaveWaitSeconds = 60f;
+
+    /// <summary>
+    /// Saves the world you are in and joins the multiplayer save
+    /// </summary>
+    private static void LeaveWorldFor(Action action)
+    {
+        var pause = Resources.FindObjectsOfTypeAll<PauseMenuDirector>().FirstOrDefault(director => director && director.gameObject.scene.IsValid());
+
+        if (pause == null)
+        {
+            Fail("This world could not be left, go to the main menu first");
+            return;
+        }
+
+        WaitingForWorld = true;
+        Status = "Saving your world...";
+        Changed();
+
+        MultiplayerMenu.CloseForSession();
+        pause.Quit();
+
+        StartCoroutine(WaitForMenu(action));
+    }
+
+    private static IEnumerator WaitForMenu(Action action)
+    {
+        var waited = 0f;
+
+        while (!InMainMenu() && waited < LeaveWaitSeconds)
+        {
+            waited += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        WaitingForWorld = false;
+
+        if (!InMainMenu())
+        {
+            Fail("The main menu did not load in time");
+            yield break;
+        }
+
+        yield return new WaitForSecondsRealtime(1f);
+
+        OpenMultiplayerSave(action);
+    }
+
+    private static bool InMainMenu()
+    {
+        var loader = SystemContext.Instance ? SystemContext.Instance.SceneLoader : null;
+
+        return loader && !loader!.IsSceneLoadInProgress && loader.IsCurrentSceneGroupMainMenu();
+    }
+
+    private static void OpenMultiplayerSave(Action action)
+    {
         try
         {
             SaveFileEUtil.DeleteSaveBySlotIndex(SaveSlot);
@@ -496,7 +590,9 @@ internal static class MultiplayerSession
             var definitions = new CppCollections.List<OptionsItemDefinition>();
 
             foreach (var definition in Resources.FindObjectsOfTypeAll<OptionsItemDefinition>())
-                definitions.Add(definition);
+            {
+                if (!definition.IsProfileSetting) definitions.Add(definition);
+            }
 
             SaveFileEUtil.SkipNextIntro();
 
@@ -551,6 +647,7 @@ internal static class MultiplayerSession
         }
 
         Status = string.Empty;
+        freshWorld = CurrentWorld;
 
         Invoke(action);
     }

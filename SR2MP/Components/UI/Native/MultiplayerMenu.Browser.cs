@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 6f9663382ccb9b43900fd88e852a857b  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: c3d5ff36cf071dbaa3c06b4269e0acac  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: c3d5ff36cf071dba949091f126e8f4e1  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
@@ -36,6 +36,7 @@ namespace SR2MP.Components.UI.Native;
 internal sealed partial class MultiplayerMenu
 {
     private static IReadOnlyList<OnlineSession> browserSessions = Array.Empty<OnlineSession>();
+    private static IReadOnlyList<Net.Steam.SteamLobbyInfo> browserLobbies = Array.Empty<Net.Steam.SteamLobbyInfo>();
     private static string browserStatus = "Press refresh to browse listed worlds";
     private static bool browserBusy;
     private static DateTime browserStarted = DateTime.MinValue;
@@ -94,6 +95,12 @@ internal sealed partial class MultiplayerMenu
         browserStarted = DateTime.UtcNow;
         browserStatus = "Checking the terms...";
 
+        Net.Steam.SteamLobbies.Browse([HideFromIl2Cpp] (found) =>
+        {
+            browserLobbies = found ?? Array.Empty<Net.Steam.SteamLobbyInfo>();
+            Redraw();
+        });
+
         Redraw();
 
         OnlineGate.Require(LoadBrowser, message =>
@@ -128,9 +135,12 @@ internal sealed partial class MultiplayerMenu
                 else
                 {
                     browserSessions = list;
-                    browserStatus = list.Count == 0
-                        ? "Nobody worlds listed right now"
-                        : $"{list.Count} {(list.Count == 1 ? "world" : "worlds")}";
+                    var steamOnly = browserLobbies.Count(lobby => lobby.ListingId.Length == 0 || list.All(session => session.Id != lobby.ListingId));
+                    var total = list.Count + steamOnly;
+
+                    browserStatus = total == 0
+                        ? "No worlds listed right now"
+                        : $"{total} {(total == 1 ? "world" : "worlds")}";
                 }
 
                 Redraw();
@@ -144,9 +154,23 @@ internal sealed partial class MultiplayerMenu
         var rows = new List<UIBlueprint>();
         var canJoin = !MultiplayerSession.Busy && !MultiplayerSession.WaitingForWorld;
 
+        var onSteam = new Dictionary<string, Net.Steam.SteamLobbyInfo>();
+
+        foreach (var lobby in browserLobbies)
+        {
+            if (lobby.ListingId.Length > 0) onSteam[lobby.ListingId] = lobby;
+        }
+
+        var listed = new HashSet<string>();
+
         foreach (var session in browserSessions)
         {
-            var players = "Player count: " + (session.MaxPlayers > 0 ? $"{session.Players}/{session.MaxPlayers}" : session.Players.ToString());
+            listed.Add(session.Id);
+
+            var steam = onSteam.GetValueOrDefault(session.Id);
+            var count = steam?.Players ?? session.Players;
+            var limit = session.MaxPlayers > 0 ? session.MaxPlayers : steam?.Limit ?? 0;
+            var players = "Player count: " + (limit > 0 ? $"{count}/{limit}" : count.ToString());
             var sameGame = string.IsNullOrEmpty(session.GameVersion) || session.GameVersion == BuildInfo.ExactGameVersion;
 
             rows.Add(new PanelUIBlueprintV01
@@ -189,7 +213,7 @@ internal sealed partial class MultiplayerMenu
                         Name = "WorldRoute",
                         Size = new Vector2(190, RowHeight),
                         Position = new Vector2(250, 0),
-                        TextContent = !sameGame ? $"game {session.GameVersion}" : session.Reach == "relay" ? "via EU relay" : string.Empty,
+                        TextContent = !sameGame ? $"game {Sanitize.PlainName(session.GameVersion, "?")}" : steam != null ? "also on Steam" : session.Reach == "relay" ? "via EU relay" : string.Empty,
                         DisableAutoTranslation = true,
                         Alignment = TextAlignmentOptions.Center,
                         FontSize = 18,
@@ -199,6 +223,13 @@ internal sealed partial class MultiplayerMenu
                     Button("Join", new Vector2(430, 0), 150f, () => JoinListed(session), false, 22f, RowHeight - 10f, canJoin && sameGame)
                 ]
             });
+        }
+
+        foreach (var lobby in browserLobbies)
+        {
+            if (lobby.ListingId.Length > 0 && listed.Contains(lobby.ListingId)) continue;
+
+            rows.Add(WorldRow(string.IsNullOrWhiteSpace(lobby.Name) ? "A world" : lobby.Name, lobby, canJoin));
         }
 
         if (rows.Count == 0)
