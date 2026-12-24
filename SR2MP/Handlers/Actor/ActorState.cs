@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 0ce6aacdbcc84f4e7df8379df27a82b4  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: b39678034b58f4821e1d05d969dd0913  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: b39678034b58f482893f66f63329b8e4  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Net;
@@ -68,7 +68,13 @@ internal sealed class ActorStateHandler : BasePacketHandler<ActorStatePacket>
                 if (slimeEmotions && !(networkComponent.LocallyOwned && networkComponent.IsDigestingHere))
                     slimeEmotions.SetAll(packet.Emotions);
                 networkComponent.ShowFeral(packet.Feral);
-                if (!networkComponent.LocallyOwned) networkComponent.ShowMood(packet.Mood);
+
+                if (!networkComponent.LocallyOwned)
+                {
+                    networkComponent.ShowMood(packet.Mood);
+                    networkComponent.ShowSleep(packet.Sleeping);
+                }
+
                 break;
             }
 

@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 30b4a75583afaf5fec618fa12db77b3d  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: a2bff8b89bc4dc431520019a1c118cd0  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: a2bff8b89bc4dc43e4817186b87677e6  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Runtime.InteropServices;
@@ -32,7 +32,7 @@ namespace SR2MP.Packets.Actor;
 /// The slime mood
 /// </summary>
 [Flags]
-internal enum SlimeMood : byte
+internal enum SlimeMood : ushort
 {
     None          = 0,
     Fleeing       = 1 << 0,
@@ -41,7 +41,9 @@ internal enum SlimeMood : byte
     Sitting       = 1 << 3,
     SeekingFood   = 1 << 4,
     Blushing      = 1 << 5,
-    Dazed         = 1 << 6
+    Dazed         = 1 << 6,
+    Wiggling      = 1 << 7,
+    Faded         = 1 << 8
 }
 
 [StructLayout(LayoutKind.Auto)]
@@ -77,7 +79,7 @@ internal struct ActorStatePacket : IPacket
                 writer.WriteHalfFloat4(Emotions);
                 writer.WriteBool(Sleeping);
                 writer.WriteBool(Feral);
-                writer.WriteByte((byte)Mood);
+                writer.WriteUShort((ushort)Mood);
                 break;
 
             case ActorUpdateType.Resource:
@@ -103,7 +105,7 @@ internal struct ActorStatePacket : IPacket
                 Emotions = reader.ReadHalfFloat4();
                 Sleeping = reader.ReadBool();
                 Feral    = reader.ReadBool();
-                Mood     = (SlimeMood)reader.ReadByte();
+                Mood     = (SlimeMood)reader.ReadUShort();
                 break;
 
             case ActorUpdateType.Resource:
