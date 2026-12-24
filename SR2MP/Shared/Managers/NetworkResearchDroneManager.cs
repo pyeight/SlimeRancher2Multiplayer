@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 9f69a5873df0c04cdbe3246544ce3c47  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 10e77987cbbdfd104ce4c382fdabb791  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 10e77987cbbdfd10bc382587e9d8c2af  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppMonomiPark.SlimeRancher.World.ResearchDrone;
@@ -36,13 +36,39 @@ internal static class NetworkResearchDroneManager
     internal static void MarkRead(string id)
     {
         if (!GameState.AllResearchDrones().TryGetValue(id, out var model) || model == null) model = GameState.InitializeResearchDrone(id);
-        if (model.read) return;
 
         model.read = true;
 
-        // Read already, so this only ends the call and raises nothing
-        foreach (var drone in Resources.FindObjectsOfTypeAll<ResearchDroneController>())
+        foreach (var drone in Drones())
             if (drone && drone._model != null && drone._researchDroneEntry && drone._researchDroneEntry.ReferenceId == id)
-                drone.ActivateDrone();
+                EndCall(drone);
+    }
+
+    private static ResearchDroneController[] found = Array.Empty<ResearchDroneController>();
+    private static int foundAt = -1;
+
+    private static ResearchDroneController[] Drones()
+    {
+        if (foundAt == UnityEngine.Time.frameCount) return found;
+
+        foundAt = UnityEngine.Time.frameCount;
+        found = Resources.FindObjectsOfTypeAll<ResearchDroneController>();
+
+        return found;
+    }
+
+    private static void EndCall(ResearchDroneController drone)
+    {
+        if (drone.State == ResearchDroneController.DroneState.ACTIVATED) return;
+
+        var asleep = drone.State == ResearchDroneController.DroneState.SLEEPING;
+
+        drone._model.read = true;
+        drone.ActivateDrone();
+
+        if (!asleep || !drone.gameObject.activeSelf) return;
+
+        drone.gameObject.SetActive(false);
+        drone.gameObject.SetActive(true);
     }
 }

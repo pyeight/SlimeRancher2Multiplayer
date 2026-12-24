@@ -18,9 +18,10 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 85c9843e2205376f3d33728d7174031e  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: b8042a0cc2e8e0a3e70728e20c2664dc  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: b8042a0cc2e8e0a3a7a905a14954f2b7  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
+using Il2CppMonomiPark.SlimeRancher.DataModel;
 using Il2CppMonomiPark.SlimeRancher.Drone;
 using SR2MP.Packets.Drone;
 
@@ -50,7 +51,39 @@ internal static class NetworkComponentDroneManager
 
     private static readonly HashSet<int> Loaded = new();
 
+    private static readonly List<ComponentAcqDroneModel> Aside = new();
+
+    private const float DecideDistance = 120f;
+    private const float SearchSeconds = 3f;
+
     private static float nextSend;
+    private static float nextSearch;
+
+    /// <summary>
+    /// Takes a drone off the list of actors while the host's is received
+    /// </summary>
+    internal static void PutAside(ComponentAcqDroneModel drone)
+    {
+        GameState.identifiables.Remove(drone.actorId);
+
+        if (GameState.identifiablesByIdent.TryGetValue(drone.ident, out var sameType)) sameType.Remove(drone);
+
+        Aside.Add(drone);
+    }
+
+    /// <summary>
+    /// Puts the cached drones back under new IDs
+    /// </summary>
+    internal static void TakeBack()
+    {
+        foreach (var drone in Aside)
+        {
+            drone.actorId = GameState._actorIdProvider.GetNewId();
+            GameState.RegisterIdentifiableModel(drone.actorId, drone);
+        }
+
+        Aside.Clear();
+    }
 
     internal static void Tick()
     {
@@ -65,8 +98,13 @@ internal static class NetworkComponentDroneManager
 
         var now = Time.unscaledTime;
         var sends = inSession && now >= nextSend && !NetworkZoneManager.Rebuilding;
-        var runs = inSession && NetworkSceneManager.RunsCurrentSceneGroup();
         var packet = new ComponentDronesPacket();
+
+        if (inSession && now >= nextSearch)
+        {
+            nextSearch = now + SearchSeconds;
+            SpawnMissing(director, now);
+        }
 
         if (sends) nextSend = now + SendSeconds;
 
@@ -78,6 +116,7 @@ internal static class NetworkComponentDroneManager
             if (sends && TakenElsewhere(drone)) continue;
 
             var id = drone.GetSpawnerId();
+            var runs = inSession && NetworkSceneManager.RunsPlace(drone.transform.position, DecideDistance);
 
             if (!string.IsNullOrEmpty(id) && Following.TryGetValue(id, out var followed))
             {
@@ -103,6 +142,58 @@ internal static class NetworkComponentDroneManager
         }
 
         if (packet.Entries.Count > 0) Main.SendToAllOrServer(packet);
+    }
+
+    /// <summary>
+    /// Creates the drones others see that aren't loaded
+    /// </summary>
+    private static void SpawnMissing(DroneDirector director, float now)
+    {
+        if (NetworkZoneManager.Rebuilding) return;
+
+        HashSet<string>? missing = null;
+
+        foreach (var (id, followed) in Following)
+        {
+            if (now - followed.HeardAt < FollowSeconds && !IsHere(director, id)) (missing ??= new HashSet<string>(StringComparer.Ordinal)).Add(id);
+        }
+
+        if (missing == null) return;
+
+        foreach (var spawner in Resources.FindObjectsOfTypeAll<ComponentAcqDroneSpawner>())
+        {
+            if (!spawner || spawner._model == null || !spawner.gameObject.scene.IsValid() || !missing.Contains(spawner.Id)) continue;
+            if (IsTaken(spawner)) continue;
+
+            try
+            {
+                spawner._model._initialized = false;
+                spawner.SpawnDrone();
+            }
+            catch (Exception ex)
+            {
+                SrLogger.LogDebug($"Could not make the drone of '{spawner.Id}': {ex.Message}");
+            }
+        }
+    }
+
+    private static bool IsTaken(ComponentAcqDroneSpawner spawner)
+    {
+        var pod = spawner._treasurePod;
+
+        return pod && pod._model?.state != null && pod._model.state.Value == Il2Cpp.TreasurePod.State.OPEN;
+    }
+
+    private static bool IsHere(DroneDirector director, string spawnerId)
+    {
+        for (var i = 0; i < director._componentAcqDrones.Count; i++)
+        {
+            var drone = director._componentAcqDrones[i];
+
+            if (drone && drone._model != null && drone.GetSpawnerId() == spawnerId) return true;
+        }
+
+        return false;
     }
 
     internal static void Receive(List<ComponentDronesPacket.Entry> entries)
