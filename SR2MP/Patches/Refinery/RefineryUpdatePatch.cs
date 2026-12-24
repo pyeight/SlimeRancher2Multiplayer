@@ -18,28 +18,40 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 9216f47012d0bc43085edbd361a2eaac  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 8ab3ceda11eef24a81a9a796db2e1203  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 8ab3ceda11eef24aaaa12964afbe306a  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using HarmonyLib;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
+using SR2MP.Handlers.Refinery;
 using SR2MP.Packets.World;
+using SR2MP.Shared.Managers;
+using SR2MP.Shared.Session;
 
 namespace SR2MP.Patches.Refinery;
 
 [HarmonyPatch(typeof(GadgetsModel), nameof(GadgetsModel.SetCount))]
 internal static class RefineryUpdate
 {
-    public static void Postfix(GadgetsModel __instance, IdentifiableType type, int newCount)
-    {
-        if (HandlingPacket)
-            return;
+    public static void Prefix(GadgetsModel __instance, IdentifiableType type, out int __state)
+        => __state = __instance._itemCounts != null && __instance._itemCounts.TryGetValue(type, out var count) ? count : 0;
 
+    public static void Postfix(GadgetsModel __instance, IdentifiableType type, int newCount, int __state)
+    {
         if (!Main.Server.IsRunning && !Main.Client.IsConnected)
             return;
-        
-        if (SystemContext.Instance.SceneLoader.IsSceneLoadInProgress)
+
+        if (HandlingPacket)
+        {
+            NoteUnsent(type, __state, newCount, "a packet is being handled");
             return;
+        }
+
+        if (SystemContext.Instance.SceneLoader.IsSceneLoadInProgress && !CommandSync.Running)
+        {
+            NoteUnsent(type, __state, newCount, "a zone is loading");
+            return;
+        }
 
         var packet = new RefineryUpdatePacket
         {
@@ -49,5 +61,13 @@ internal static class RefineryUpdate
         };
 
         Main.SendToAllOrServer(packet);
+    }
+
+    private static void NoteUnsent(IdentifiableType type, int before, int after, string why)
+    {
+        if (before == after || RefineryUpdateHandler.Applying || !GameRules.On(Rule.ShareRefinery)) return;
+
+        SrLogger.LogMessage($"Count not sent, {why}: {(type ? type.name : "?")} {before} -> {after}");
+        SrLogger.LogDebug(Environment.StackTrace);
     }
 }
