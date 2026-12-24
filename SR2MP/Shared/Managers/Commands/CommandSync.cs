@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 4cd6fe24f7cec2849acf7f1b24cee486  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 6542078407a2498993840b530c9ad070  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 6542078407a249898f5f39a416151ad4  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using HarmonyLib;
@@ -35,8 +35,9 @@ namespace SR2MP.Shared.Managers;
 /// </summary>
 internal static partial class CommandSync
 {
-    private static readonly Dictionary<string, StarlightCommand>? Commands =
-        AccessTools.Field(typeof(StarlightCommandManager), "Commands")?.GetValue(null) as Dictionary<string, StarlightCommand>;
+    private static readonly System.Reflection.FieldInfo? CommandsField = AccessTools.Field(typeof(StarlightCommandManager), "Commands");
+
+    private static Dictionary<string, StarlightCommand>? Commands => CommandsField?.GetValue(null) as Dictionary<string, StarlightCommand>;
 
     /// <summary>
     /// The commands that are shared
@@ -44,7 +45,7 @@ internal static partial class CommandSync
     internal static readonly HashSet<string> Watched = new(StringComparer.Ordinal)
     {
         "KillCommand", "KillAllCommand", "ReplaceCommand",
-        "UpgradeCommand", "UpgradeComponentsCommand", "BlueprintCommand", "GadgetCommand",
+        "UpgradeCommand", "UpgradeComponentsCommand", "BlueprintCommand", "GadgetCommand", "RefineryCommand",
         "TimeCommand", "WeatherCommand", "TimeScaleCommand", "GravityCommand",
         "GordoCommand", "PositionCommand", "RotationCommand", "ScaleCommand", "AppearanceCommand",
         "EmotionsCommand", "FlingCommand", "FloatyCommand", "FreezeCommand"
