@@ -18,11 +18,12 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: a8f296b79adb2bd50a4fef5cb72e51be  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: ec95121306c77c4f7e3a47cf60e3203b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: ec95121306c77c4f1d636925b7d79954  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
 using SR2MP.Packets.Actor;
+using SR2MP.Shared.Managers;
 
 namespace SR2MP.Components.Actor;
 
@@ -68,13 +69,17 @@ internal sealed partial class NetworkActor
 
     private void UpdateTarr()
     {
-        if (!isSlime || tarrFailed || !InSession || !IsTarr()) return;
+        if (!isSlime || tarrFailed || !InSession) return;
 
         try
         {
+            UpdateShownBite();
+            UpdateShownDigesting();
+
+            if (!IsTarr()) return;
+
             WatchTarrDamage();
             WatchTarrBite();
-            UpdateShownBite();
         }
         catch (Exception ex)
         {
@@ -91,7 +96,7 @@ internal sealed partial class NetworkActor
 
         var time = model.destroyTime;
 
-        if (time >= knownDestroyTime)
+        if (time >= knownDestroyTime || NetworkGadgetManager.ShowerJustPulsed)
         {
             knownDestroyTime = time;
             return;
@@ -155,7 +160,11 @@ internal sealed partial class NetworkActor
 
     internal void StartShownBite(bool quick)
     {
-        if (IsDestroyed || !IsTarr() || !tarrBite || !tarrChomper || !tarrChomper!._bodyAnim || tarrChomper.IsChomping()) return;
+        if (IsDestroyed) return;
+
+        IsTarr();
+
+        if (!tarrChomper || !tarrChomper!._bodyAnim || tarrChomper.IsChomping()) return;
 
         tarrChomper._bodyAnim.SetBool(quick ? tarrChomper._animQuickBiteId : tarrChomper._animBiteId, true);
 
@@ -172,7 +181,7 @@ internal sealed partial class NetworkActor
         if (shownBiteOpens >= 0f && now >= shownBiteOpens)
         {
             shownBiteOpens = -1f;
-            tarrBite!.ShowBite();
+            if (tarrBite) tarrBite!.ShowBite();
         }
 
         if (now < shownBiteCloses) return;
@@ -183,6 +192,42 @@ internal sealed partial class NetworkActor
 
         tarrChomper._bodyAnim.SetBool(tarrChomper._animBiteId, false);
         tarrChomper._bodyAnim.SetBool(tarrChomper._animQuickBiteId, false);
-        tarrBite!.HideBite();
+        if (tarrBite) tarrBite!.HideBite();
+    }
+
+    /// <summary>
+    /// Broadcasts a chomp
+    /// </summary>
+    internal void SendChomp()
+    {
+        if (ActorId.Value == 0 || (IsTarr() && tarrBite)) return;
+        if (!tarrChomper || !tarrChomper!._bodyAnim) return;
+
+        Main.SendToAllOrServer(new SlimeBurstPacket
+        {
+            ActorId = ActorId,
+            What = tarrChomper._bodyAnim.GetBool(tarrChomper._animQuickBiteId) ? SlimeBurstPacket.Kind.QuickBite : SlimeBurstPacket.Kind.Bite
+        });
+    }
+
+    private const float ShownDigestSeconds = 4f;
+    private float shownDigestEnds = -1f;
+
+    internal void ShowDigesting(SlimeEat eater, bool digesting)
+    {
+        if (!eater._bodyAnim) return;
+
+        eater._bodyAnim.SetBool(eater._animDigestingId, digesting);
+        shownDigestEnds = digesting ? UnityEngine.Time.unscaledTime + ShownDigestSeconds : -1f;
+    }
+
+    private void UpdateShownDigesting()
+    {
+        if (shownDigestEnds < 0f || UnityEngine.Time.unscaledTime < shownDigestEnds) return;
+
+        shownDigestEnds = -1f;
+
+        var eater = GetComponent<SlimeEat>();
+        if (eater) ShowDigesting(eater, false);
     }
 }
