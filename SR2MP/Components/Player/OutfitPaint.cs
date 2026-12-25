@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 6858c0e378c2bdaa7a44f9565969b6ad  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 8060c20f7fe12c742dcd1350ba7fbbe6  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 8060c20f7fe12c748c891b1e74469161  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
@@ -162,6 +162,8 @@ internal sealed class OutfitPaint
 
         var painted = new Material(original) { name = "SR2MP_Outfit", hideFlags = HideFlags.HideAndDontSave };
         painted.SetTexture(MainTexture, texture);
+
+        original.hideFlags |= HideFlags.DontUnloadUnusedAsset;
 
         originalOf[painted.GetInstanceID()] = original;
 
