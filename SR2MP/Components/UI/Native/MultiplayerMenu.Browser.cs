@@ -55,7 +55,7 @@ internal sealed partial class MultiplayerMenu
         {
             Note("Worlds other people listed on the server browser", RowY(0), 26f),
 
-            Button(browserBusy ? "Refreshing..." : "Refresh", new Vector2(-HalfX, RowY(1)), HalfWidth, RefreshBrowser,
+            Button(browserBusy ? "Asking Server..." : "Refresh", new Vector2(-HalfX, RowY(1)), HalfWidth, RefreshBrowser,
                 false, 24f, RowHeight, !browserBusy),
 
             new TextUIBlueprintV01

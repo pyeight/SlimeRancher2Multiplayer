@@ -221,7 +221,7 @@ internal sealed partial class MultiplayerMenu
         }
 
         if (rows.Count == 0)
-            rows.Add(Note(steamBusy ? string.Empty : "No friends in a world a nd no public worlds right now", 0, 22f, "NoSteamWorlds"));
+            rows.Add(Note(steamBusy ? string.Empty : "No friends in a world and no public worlds right now", 0, 22f, "NoSteamWorlds"));
 
         return Grid("SteamWorlds", headingY, rows);
     }
