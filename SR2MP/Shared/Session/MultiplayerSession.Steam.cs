@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 06ba9977da842f3ffdee09b79309a91e  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: e73c8d7045d90cd73ead5387d89a00b6  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: e73c8d7045d90cd749d13519580526bf  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections;
@@ -41,6 +41,9 @@ internal static partial class MultiplayerSession
     /// The Steam world waiting for a password
     /// </summary>
     internal static SteamLobbyInfo? AskingSteamPassword { get; private set; }
+
+    private static SteamLobbyInfo? joiningSteam;
+    private static bool steamPasswordGiven;
 
     /// <summary>
     /// A Steam invite that arrived while it would have replaced something
@@ -143,6 +146,7 @@ internal static partial class MultiplayerSession
 
         Clear();
 
+        joiningSteam = null;
         PendingInvite = 0;
         Busy = true;
         Status = "Asking Steam about the world...";
@@ -171,12 +175,7 @@ internal static partial class MultiplayerSession
 
             if (info.Passworded && password.Length == 0)
             {
-                AskingSteamPassword = info;
-                PasswordNeeded = true;
-                Status = string.Empty;
-                Changed();
-
-                MultiplayerMenu.ShowSteam();
+                AskSteamPassword(info, string.Empty);
                 return;
             }
 
@@ -186,10 +185,14 @@ internal static partial class MultiplayerSession
 
             RunInWorld(() =>
             {
+                joiningSteam = info;
+                steamPasswordGiven = password.Length > 0;
+
                 var failure = Main.Client.ConnectSteam(info.Owner, password);
 
                 if (failure != null)
                 {
+                    joiningSteam = null;
                     SteamLobbies.Leave();
                     Fail(failure);
                     return;
@@ -200,6 +203,35 @@ internal static partial class MultiplayerSession
         });
 
         static string Shown(string version) => Net.Sanitize.PlainName(version, "unknown");
+    }
+
+    private static void AskSteamPassword(SteamLobbyInfo info, string error)
+    {
+        AskingSteamPassword = info;
+        PasswordNeeded = true;
+        Status = string.Empty;
+        Error = error;
+        Changed();
+
+        MultiplayerMenu.ForgetPasswordPrompt();
+        MultiplayerMenu.ShowSteam();
+    }
+
+    private static void JoinFailed(string message)
+    {
+        var world = joiningSteam;
+
+        joiningSteam = null;
+
+        if (world == null || message != Client.SR2MPClient.WrongPassword)
+        {
+            Fail(message);
+            return;
+        }
+
+        Busy = false;
+
+        AskSteamPassword(world, steamPasswordGiven ? "That password is wrong" : string.Empty);
     }
 
     internal static void CancelSteamPassword()
@@ -213,7 +245,7 @@ internal static partial class MultiplayerSession
     {
         if (LocalPlayers.IsGuest || lobby == 0) return;
 
-        if (Main.Server.IsRunning || Main.Client.IsConnected || inGame)
+        if (Main.Server.IsRunning || Main.Client.IsConnected || Main.Client.IsConnecting || Busy || WaitingForWorld)
         {
             PendingInvite = lobby;
             Changed();
@@ -232,7 +264,7 @@ internal static partial class MultiplayerSession
     {
         var lobby = PendingInvite;
 
-        if (lobby == 0) return;
+        if (lobby == 0 || Busy || WaitingForWorld) return;
 
         PendingInvite = 0;
 

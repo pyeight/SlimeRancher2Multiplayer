@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: ae571f1203ee3cd6613d0241753ab62b  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: b91432276e82c6f1f897b263cf0b0e79  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: b91432276e82c6f1521e2658e54d4e0e  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Text;
@@ -51,6 +51,8 @@ public sealed class SR2MPClient
     private volatile bool serverAnswered;
     private const int AnswerWaitSeconds = 10;
     private Timer? answerWatchdog;
+
+    private LClient? attempt;
 
     private bool shownConnectionError;
     private bool subscribedToQuitting;
@@ -85,6 +87,11 @@ public sealed class SR2MPClient
     /// Occurs when the client is disconnected from the server.
     /// </summary>
     public event Action? OnDisconnected;
+
+    /// <summary>
+    /// Raised with the reason when a join ended before the world opened
+    /// </summary>
+    internal event Action<string>? OnJoinFailed;
 
     /// <summary>
     /// Occurs when a new remote player joins the multiplayer session.
@@ -156,6 +163,7 @@ public sealed class SR2MPClient
             var client = new LClient(LatticeLink.Configuration(password));
 
             Prepare(client);
+            Attempt(client);
 
             client.Connect(serverIp, port, Main.RawUsername, Encoding.UTF8.GetBytes("i:" + PlayerIds.LocalInstall));
 
@@ -198,6 +206,8 @@ public sealed class SR2MPClient
 
                 return "Steam is not available";
             }
+
+            Attempt(client);
 
             var address = Lattice.Transport.SyntheticAddress.For(Lattice.Transport.TransportIds.Steam, host);
 
@@ -266,6 +276,8 @@ public sealed class SR2MPClient
     /// What a join answers with when the world asks for a password and none was given
     /// </summary>
     internal const string PasswordRequired = "This world has a password";
+
+    internal const string WrongPassword = "Could not connect: wrong password";
 
     private async Task<string?> JoinResolvedAsync(RelayLookup found, string password, string silence)
     {
@@ -341,6 +353,14 @@ public sealed class SR2MPClient
     /// </summary>
     internal bool Handles(byte type) => table?.Handles(type) == true;
 
+    private void Attempt(LClient client)
+    {
+        attempt = client;
+        refusal = null;
+        endedWith = null;
+        endedMessage = string.Empty;
+    }
+
     private void Prepare(LClient client)
     {
         table ??= new HandlerTable(false, Main.Core);
@@ -396,7 +416,7 @@ public sealed class SR2MPClient
             return "Could not connect: too many password attempts";
 
         if (endedWith == Lattice.DisconnectReason.ConnectFailed && endedMessage.Contains("key exchange", StringComparison.OrdinalIgnoreCase))
-            return "Could not connect: wrong password";
+            return WrongPassword;
 
         return "Could not connect: no connection";
     }
@@ -414,12 +434,16 @@ public sealed class SR2MPClient
 
         SrLogger.LogMessage($"The connection ended: {reason} {message}".Trim());
 
+        var failed = ReferenceEquals(client, attempt) && !serverAnswered;
+
         MainThreadDispatcher.Instance.Enqueue(() =>
         {
             if (!isConnected && !isConnecting) return;
 
             isConnected = true;
             Disconnect();
+
+            if (failed) OnJoinFailed?.Invoke(FailureText());
         });
     }
 
@@ -436,6 +460,8 @@ public sealed class SR2MPClient
         {
             isConnected = true;
             Disconnect();
+
+            OnJoinFailed?.Invoke("Could not connect: the host did not answer");
         });
     }
 
@@ -580,6 +606,7 @@ public sealed class SR2MPClient
         isConnecting = false;
         isConnected = true;
         serverAnswered = true;
+        attempt = null;
 
         StopConnectionTimer();
 

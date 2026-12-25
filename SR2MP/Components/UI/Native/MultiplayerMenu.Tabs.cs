@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 2c846197f7c62ef1482106c5e1384995  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 3d0b980c2897b07a99583d6bde77c50b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 3d0b980c2897b07af4a3c60d117909e9  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
@@ -246,14 +246,18 @@ internal sealed partial class MultiplayerMenu
                     children.AddRange(ListedSwitch(RowY(3)));
                 }
 
-                children.AddRange(NameField(RowY(4)));
-                children.AddRange(PasswordField(RowY(5)));
+                var next = 4;
 
-                children.Add(Compact("Hide my IP", -400f, RowY(6)));
-                children.Add(Button(MultiplayerSession.HideAddress ? "On" : "Off", new Vector2(-140f, RowY(6)), 200f,
+                if (MultiplayerSession.Listed || (steam && Main.OpenOnSteam)) children.AddRange(NameField(RowY(next++)));
+
+                children.AddRange(PasswordField(RowY(next++)));
+
+                children.Add(Compact("Hide my IP", -400f, RowY(next)));
+                children.Add(Button(MultiplayerSession.HideAddress ? "On" : "Off", new Vector2(-140f, RowY(next)), 200f,
                     () => { MultiplayerSession.HideAddress = !MultiplayerSession.HideAddress; Redraw(); }, MultiplayerSession.HideAddress, 22f));
 
-                children.AddRange(CompactLimit(RowY(6)));
+                children.AddRange(CompactLimit(RowY(next++)));
+                open = RowY(next);
 
                 break;
 
@@ -291,7 +295,7 @@ internal sealed partial class MultiplayerMenu
     {
         worldNameInput = Main.ChosenWorldName;
 
-        return Field("Name in the server browser", y, worldNameInput, value => worldNameInput = value,
+        return Field(MultiplayerSession.Listed ? "Name in the server browser" : "Name on Steam", y, worldNameInput, value => worldNameInput = value,
             $"empty = {(string.IsNullOrWhiteSpace(Main.RawUsername) ? "Unnamed world" : Main.RawUsername + "'s world")}",
             HalfWidth, HalfX, _ => MultiplayerSession.SetWorldName(worldNameInput));
     }
@@ -373,7 +377,8 @@ internal sealed partial class MultiplayerMenu
                     MultiplayerSession.ToggleListed, MultiplayerSession.Listed, 22f)));
             }
 
-            if (!MultiplayerSession.Direct) children.AddRange(NameField(RowY(row++)));
+            if (!MultiplayerSession.Direct && (MultiplayerSession.Listed || Main.Server.OnSteam))
+                children.AddRange(NameField(RowY(row++)));
 
             children.AddRange(PasswordField(RowY(row++)));
 

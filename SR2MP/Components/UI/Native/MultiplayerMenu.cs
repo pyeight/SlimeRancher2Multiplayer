@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: d7eabaf181575aae4a8d1e241f63e2d3  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: d1c284fbe14adffb19faab3fb71ac1e5  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: d1c284fbe14adffb40e757ae54c30401  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
@@ -193,7 +193,9 @@ internal sealed partial class MultiplayerMenu : StarlightMenu
             VoiceSettings.OnChanged += Redraw;
         }
 
-        if (inGame && !InSession && openTab == TabJoin && MultiplayerSession.Error.Length == 0)
+        var steamAsks = MultiplayerSession.PendingInvite != 0 || MultiplayerSession.AskingSteamPassword != null;
+
+        if (inGame && !InSession && openTab == TabJoin && !steamAsks && MultiplayerSession.Error.Length == 0)
             openTab = TabHost;
 
         rendered = Blueprint().Render(currentTheme, currentFontTheme, transform);

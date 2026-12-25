@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: d0bd151a40a40f9580c364bf3138c88f  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 55fd617d9b48cf05a135145dc8fbd991  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 55fd617d9b48cf053dc12dd7cfe5de94  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
@@ -78,14 +78,27 @@ internal sealed partial class MultiplayerMenu
     {
         yield return new WaitForSecondsRealtime(0.4f);
 
-        redrawQueued = false;
-
         var menu = MenuEUtil.GetMenu<MultiplayerMenu>();
+
+        while (menu != null && menu.isOpen && (MultiplayerSession.AskingSteamPassword != null || menu.IsWriting()))
+            yield return null;
+
+        redrawQueued = false;
 
         if (menu == null || !menu.isOpen) yield break;
 
         steamFriends = SteamLobbies.Friends();
         menu.Redraw();
+    }
+
+    private bool IsWriting()
+    {
+        if (!rendered) return false;
+
+        foreach (var field in rendered!.GetComponentsInChildren<TMP_InputField>())
+            if (field.isFocused) return true;
+
+        return false;
     }
 
     private void RefreshSteam()

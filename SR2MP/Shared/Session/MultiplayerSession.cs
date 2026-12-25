@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 1ee1c4922220a37fad28fd05854c99be  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 3ebe422bfb80706b498b4e49e70bfbbd  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 3ebe422bfb80706bf5a20fe5dd96ca14  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections;
@@ -475,8 +475,11 @@ internal static partial class MultiplayerSession
             {
                 MultiplayerMenu.ForgetPasswordPrompt();
                 freshWorld = 0;
+                joiningSteam = null;
                 Clear();
             });
+
+            Main.Client.OnJoinFailed += JoinFailed;
         }
 
         if (StarlightMods.Blockers is { Count: > 0 } blockers)
