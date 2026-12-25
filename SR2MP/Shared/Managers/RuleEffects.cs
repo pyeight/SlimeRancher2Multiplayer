@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 06d64be6cac112f80fce818506709667  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 9dc61c2a5f44ba3901450dd4ddcca687  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 9dc61c2a5f44ba39fe580ed8d49bc21f  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using SR2MP.Shared.Session;
@@ -366,5 +366,8 @@ internal static class RuleEffects
     }
 
     private static bool Count(Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase owner, string name, float factor, Func<int> read, Action<int> write, int least)
-        => Numbers.Scale(owner, name, factor, () => read(), value => write(Math.Max(least, Mathf.RoundToInt(value))));
+        => Numbers.Scale(owner, name, factor, () => read(), value => write(Rounded(value, least)));
+
+    private static int Rounded(float value, int least)
+        => value >= int.MaxValue ? int.MaxValue : Math.Max(least, Mathf.RoundToInt(value));
 }
