@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: dadd20d1cf11b690f8f11136903cb494  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 81f10a1cde10872aff82e11a4dacf938  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 81f10a1cde10872ab4ee05cdec064ade  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppTMPro;
@@ -166,7 +166,6 @@ internal sealed partial class ChatView
             var age = now - lines[i].ArrivedAt;
 
             if (age >= BubbleSeconds) break;
-            if (lines[i].Own) continue;
 
             var row = RowAt(bubbleRows, used, bubbles);
 

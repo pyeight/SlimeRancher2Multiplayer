@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: ca53e3472da8eb545b2a37db64c2124a  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: f0c37a871719ad85136d5e0b44e960cb  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: f0c37a871719ad85d7d2c85adec51cc5  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections.Concurrent;
@@ -78,6 +78,8 @@ internal sealed class ChatOverlay : MonoBehaviour
     private bool inputDisabled;
     private int typingSince;
     private float openUntil = -1f;
+
+    private static readonly HashSet<KeyCode> TakenKeys = new();
 
     private void Awake()
     {
@@ -154,6 +156,27 @@ internal sealed class ChatOverlay : MonoBehaviour
     internal static bool IsTyping => Instance && Instance.typing;
 
     /// <summary>
+    /// Whether a key currently belongs to the chat
+    /// </summary>
+    [HideFromIl2Cpp]
+    internal static bool Takes(Event pressed)
+    {
+        if (pressed.type == EventType.KeyUp)
+        {
+            TakenKeys.Remove(pressed.keyCode);
+            return false;
+        }
+
+        if (IsTyping)
+        {
+            if (pressed.keyCode != KeyCode.None) TakenKeys.Add(pressed.keyCode);
+            return true;
+        }
+
+        return pressed.keyCode == KeyCode.None ? TakenKeys.Count > 0 : TakenKeys.Contains(pressed.keyCode);
+    }
+
+    /// <summary>
     /// Whether the chat was hidden
     /// </summary>
     internal static bool IsHidden => Instance && Instance.hidden;
@@ -165,6 +188,8 @@ internal sealed class ChatOverlay : MonoBehaviour
     private void Update()
     {
         var inWorld = InWorld;
+
+        if (TakenKeys.Count > 0 && !typing && Keyboard.current is not { anyKey.isPressed: true }) TakenKeys.Clear();
 
         if (inWorld && !wasInWorld)
         {
@@ -442,7 +467,7 @@ internal sealed class ChatOverlay : MonoBehaviour
         var name = Sanitize.Name(Main.Username);
         var id = $"{name}_{text.GetHashCode()}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
 
-        Instance.Accept(id, new ChatLine { Name = name, Text = text, Own = true });
+        Instance.Accept(id, new ChatLine { Name = name, Text = text });
 
         Main.SendToAllOrServer(new ChatMessagePacket
         {

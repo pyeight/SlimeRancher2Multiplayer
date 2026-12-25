@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 3ec985b21937770fd4fb6e241453f2c4  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 14a0b3a33850b815abb2bb0b9abc1b5b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 14a0b3a33850b815580dff74ba5db8aa  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 namespace SR2MP.Components.UI.Chat;
@@ -41,11 +41,6 @@ internal sealed class ChatLine
     internal string Clock = string.Empty;
     internal byte Kind = NotSystem;
     internal float ArrivedAt;
-
-    /// <summary>
-    /// If the message written is one of our own
-    /// </summary>
-    internal bool Own;
 
     internal bool IsSystem => Kind != NotSystem;
 
