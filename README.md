@@ -201,7 +201,7 @@ Backups from older versions of the mod are still in `UserData/SR2MP/SaveBackups/
 
 ## Installation
 ### Shark's Mod Manager (Windows and Linux)
-Download `SharksModManager.exe` from the [releases](https://github.com/pyeight/SlimeRancher2Multiplayer/releases), run it, pick your mods and press **Install**.
+Download `SharksModManager.exe` from the [releases](https://github.com/pyeight/SharksModManager/releases/latest), run it, pick your mods and press **Install**.
 It finds the game, installs the mods with MelonLoader and Starlight, checks every download and keeps itself up to date.
 
 On Linux, run it with Wine or Proton. If it does not find the game by itself, press **Browse** and select the game folder.
