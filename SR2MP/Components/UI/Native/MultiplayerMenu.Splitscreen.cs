@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 4a17416e52f2fd27424f754aa7c189d2  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: bfc21e96e3f27704044c264835dfbc80  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: bfc21e96e3f27704c3dc246adcc48cf8  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
@@ -59,12 +59,15 @@ internal sealed partial class MultiplayerMenu
 
         SplitscreenInput.LearnTwins();
 
-        LocalPlayers.Changed += () =>
-        {
-            var menu = MenuEUtil.GetMenu<MultiplayerMenu>();
+        LocalPlayers.Changed += RedrawIfOpen;
+        SplitscreenInput.Learned += () => Shared.Utils.MainThreadDispatcher.Instance?.Enqueue(RedrawIfOpen);
+    }
 
-            if (menu != null && menu.isOpen) menu.Redraw();
-        };
+    private static void RedrawIfOpen()
+    {
+        var menu = MenuEUtil.GetMenu<MultiplayerMenu>();
+
+        if (menu != null && menu.isOpen) menu.Redraw();
     }
 
     /// <summary>
@@ -256,7 +259,7 @@ internal sealed partial class MultiplayerMenu
                 : Button("Restart their game", new Vector2(HalfX, y), HalfWidth, () => LocalPlayers.Relaunch(player)));
         }
 
-        children.Add(Note("A controller is not responding? Turn off Steam Input for Slime Rancher 2 in Steam",
+        children.Add(Note("A controller is not responding? Turn off Controller Input for Slime Rancher 2 in Steam",
             RowY(6), 18f, "SteamInputTip"));
 
         children.Add(Button("End splitscreen", new Vector2(0, RowY(7)), HalfWidth, () =>

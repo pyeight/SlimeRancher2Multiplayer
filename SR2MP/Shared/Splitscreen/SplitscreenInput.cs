@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: c7f2066d197e7fc0051d4a06f217049e  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 49e0b9a3f3c3ca4d6ad5e917e4d88393  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 49e0b9a3f3c3ca4d795f579d8ede362b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Security.Cryptography;
@@ -38,13 +38,17 @@ internal static class SplitscreenInput
     private static string assigned = string.Empty;
     private static HashSet<string> assignedKeys = new();
 
-    private const float TwinWindow = 0.05f;
+    private const float TwinWindow = 0.08f;
     private const int TwinProof = 2;
 
     private static readonly Dictionary<string, string> twinOf = new();
     private static readonly Dictionary<(string, string), int> coincidences = new();
     private static readonly Dictionary<string, (float At, int Button)> lastPress = new();
+    private static readonly Dictionary<string, float> waiting = new();
+    private static readonly HashSet<string> proven = new();
     private static Il2CppSystem.Action? learnListener;
+
+    internal static event Action? Learned;
     private static bool applied;
     private static bool hadKeyboard;
 
@@ -60,12 +64,21 @@ internal static class SplitscreenInput
         var found = new List<(string Key, string Name)>();
         var physical = new HashSet<string>();
         var seen = new Dictionary<string, int>();
+        var hasPad = false;
 
         foreach (var device in InputSystem.devices)
         {
             if (!IsController(device)) continue;
 
             var root = Root(KeyOf(device, seen));
+
+            if (device.TryCast<Gamepad>() != null)
+            {
+                if (hasPad && !proven.Contains(root) && found.All(entry => entry.Key != root)) continue;
+
+                hasPad = true;
+            }
+
             var name = string.IsNullOrWhiteSpace(device.displayName) ? "Controller" : device.displayName;
             var virtualPad = device.description.interfaceName == "XInput";
             var at = found.FindIndex(entry => entry.Key == root);
@@ -74,6 +87,13 @@ internal static class SplitscreenInput
             else if (!virtualPad && !physical.Contains(root)) found[at] = (root, name);
 
             if (!virtualPad) physical.Add(root);
+        }
+
+        for (var i = found.Count - 1; i > 0; i--)
+        {
+            var same = found.Take(i).Count(entry => entry.Name == found[i].Name);
+
+            if (same > 0) found[i] = (found[i].Key, $"{found[i].Name} {same + 1}");
         }
 
         return found;
@@ -121,6 +141,7 @@ internal static class SplitscreenInput
 
         Dictionary<int, string>? keys = null;
         var now = Time.realtimeSinceStartup;
+        var learned = false;
 
         for (var i = 0; i < pads.Count; i++)
         {
@@ -133,22 +154,44 @@ internal static class SplitscreenInput
 
             if (!keys.TryGetValue(pad.deviceId, out var key)) continue;
 
+            var together = false;
+
             foreach (var (other, press) in lastPress)
             {
-                if (other == key || press.Button != button || now - press.At > TwinWindow || Root(other) == Root(key)) continue;
+                if (other == key || press.Button != button || now - press.At > TwinWindow) continue;
+
+                together = true;
+                waiting.Remove(other);
+
+                if (Root(other) == Root(key)) continue;
 
                 var pair = string.CompareOrdinal(key, other) < 0 ? (key, other) : (other, key);
 
                 coincidences.TryGetValue(pair, out var count);
                 coincidences[pair] = ++count;
 
-                if (count < TwinProof) continue;
+                if (count < TwinProof && proven.Contains(Root(key)) && proven.Contains(Root(other))) continue;
 
                 twinOf[Root(pair.Item2)] = Root(pair.Item1);
+                proven.Add(Root(key));
+                learned = true;
             }
 
             lastPress[key] = (now, button);
+
+            if (together) waiting.Remove(key);
+            else waiting.TryAdd(key, now);
         }
+
+        foreach (var (key, since) in waiting.ToArray())
+        {
+            if (now - since <= TwinWindow) continue;
+
+            waiting.Remove(key);
+            learned |= proven.Add(Root(key));
+        }
+
+        if (learned) Learned?.Invoke();
     }
 
     private static int PressedButton(Gamepad pad)
@@ -287,7 +330,66 @@ internal static class SplitscreenInput
         if (hadKeyboard && !has) LetGo();
 
         hadKeyboard = has;
+
+        FreeStuck();
     }
+
+    private const float StuckSeconds = 0.15f;
+
+    private static float stuckSince = -1f;
+
+    /// <summary>
+    /// Lets go of what counts as held while not really being held
+    /// </summary>
+    private static void FreeStuck()
+    {
+        var held = Keyboard.current is { anyKey.isPressed: true }
+                   || Mouse.current is { } mouse && (mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed);
+
+        if (!held || SplitscreenFrame.AnythingHeld())
+        {
+            stuckSince = -1f;
+            return;
+        }
+
+        var now = Time.realtimeSinceStartup;
+
+        if (stuckSince < 0f) stuckSince = now;
+
+        if (now - stuckSince < StuckSeconds) return;
+
+        stuckSince = -1f;
+
+        SrLogger.LogDebug("Splitscreen: let go of a key that was stuck");
+        LetGo();
+    }
+
+    private static double askedAt = -1d;
+
+    /// <summary>
+    /// Whether the game may change over from one pad to another
+    /// </summary>
+    internal static bool MayChange(InputDevice? from, InputDevice? to)
+    {
+        if (!applied || from == null || to == null || from.deviceId == to.deviceId || !from.added || !from.enabled) return true;
+
+        if (from.TryCast<Gamepad>() == null || to.TryCast<Gamepad>() == null) return true;
+
+        var now = Time.realtimeSinceStartupAsDouble;
+        var silent = askedAt >= 0d && now - askedAt > SilentSeconds && from.lastUpdateTime < askedAt;
+
+        if (silent)
+        {
+            askedAt = -1d;
+            return true;
+        }
+
+        if (askedAt < 0d || from.lastUpdateTime >= askedAt) askedAt = now;
+
+        return false;
+    }
+
+    private const double SilentSeconds = 0.3d;
 
     private static void LetGo()
     {

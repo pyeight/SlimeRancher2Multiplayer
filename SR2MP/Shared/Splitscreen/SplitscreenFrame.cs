@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: d298ed8ab859847e32e8b5f599e43591  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: fdf44164755be776fa20e91cbfc423d4  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: fdf44164755be776d51f2455046247f1  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Runtime.InteropServices;
@@ -282,7 +282,13 @@ internal sealed class SplitscreenFrame
     {
         var keyboard = KeyboardPane;
 
-        if (keyboard == IntPtr.Zero || GetForegroundWindow() != Handle) return;
+        if (keyboard == IntPtr.Zero || GetForegroundWindow() != Handle)
+        {
+            FreeCursor();
+            return;
+        }
+
+        HoldCursor(keyboard);
 
         var thread = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
 
@@ -304,6 +310,27 @@ internal sealed class SplitscreenFrame
     }
 
     private int steals;
+    private bool cursorHeld;
+
+    /// <summary>
+    /// Keeps the cursor inside of the keyboard players pane
+    /// </summary>
+    private void HoldCursor(IntPtr pane)
+    {
+        if (!GetWindowRect(pane, out var area) || !GetClipCursor(out var clip)) return;
+
+        if (clip.Left >= area.Left && clip.Top >= area.Top && clip.Right <= area.Right && clip.Bottom <= area.Bottom) return;
+
+        cursorHeld = ClipCursor(ref area);
+    }
+
+    private void FreeCursor()
+    {
+        if (!cursorHeld) return;
+
+        cursorHeld = false;
+        ReleaseCursor(IntPtr.Zero);
+    }
 
     /// <summary>
     /// Whether the window that has the keyboard is this game's own
@@ -317,6 +344,17 @@ internal sealed class SplitscreenFrame
         GetWindowThreadProcessId(thread.Focus, out var process);
 
         return process == (uint)Environment.ProcessId;
+    }
+
+    /// <summary>
+    /// Whether any key or mouse button is physically down, whichever window it goes to
+    /// </summary>
+    internal static bool AnythingHeld()
+    {
+        for (var key = 1; key < 255; key++)
+            if ((GetAsyncKeyState(key) & 0x8000) != 0) return true;
+
+        return false;
     }
 
     /// <summary>
@@ -339,6 +377,8 @@ internal sealed class SplitscreenFrame
     /// </summary>
     internal void Hide()
     {
+        FreeCursor();
+
         if (current == this) current = null;
 
         if (Handle != IntPtr.Zero) ShowWindow(Handle, SwHide);
@@ -350,6 +390,8 @@ internal sealed class SplitscreenFrame
     internal void Close()
     {
         closing = true;
+
+        FreeCursor();
 
         if (current == this) current = null;
 
@@ -424,6 +466,21 @@ internal sealed class SplitscreenFrame
 
     [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)]
     private static extern int GetClassNameW(IntPtr hwnd, System.Text.StringBuilder name, int capacity);
+
+    [DllImport("user32.dll", EntryPoint = "GetAsyncKeyState")]
+    private static extern short GetAsyncKeyState(int key);
+
+    [DllImport("user32.dll", EntryPoint = "GetClipCursor")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetClipCursor(out Rect area);
+
+    [DllImport("user32.dll", EntryPoint = "ClipCursor")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ClipCursor(ref Rect area);
+
+    [DllImport("user32.dll", EntryPoint = "ClipCursor")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ReleaseCursor(IntPtr none);
 
     [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")]
     private static extern IntPtr GetForegroundWindow();

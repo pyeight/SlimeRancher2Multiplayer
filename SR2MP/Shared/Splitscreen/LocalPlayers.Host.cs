@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 296ef0234a4b365824bf06805965b3ee  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 94f9654cf2c5a075ad36db3f722681d2  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 94f9654cf2c5a075ebd4f332a8d73500  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Diagnostics;
@@ -174,7 +174,7 @@ internal static partial class LocalPlayers
 
         for (var i = 0; i < Count; i++)
         {
-            if (Devices[i].Length == 0) return $"Pick a controller for player {i + 1}";
+            if (Devices[i].Length == 0) return $"Press a button on player {i + 1}'s controller";
 
             for (var j = 0; j < i; j++)
             {
@@ -273,11 +273,15 @@ internal static partial class LocalPlayers
                 .Append($"-logFile \"{Path.Combine(DataDirectoryOf(local.Slot), "Player.log")}\" ")
                 .Append("--melonloader.hideconsole --melonloader.disablestartscreen");
 
-            local.Process = Process.Start(new ProcessStartInfo(executable, arguments.ToString())
+            var start = new ProcessStartInfo(executable, arguments.ToString())
             {
                 UseShellExecute = false,
                 WorkingDirectory = Path.GetDirectoryName(executable)!
-            });
+            };
+
+            start.Environment.Remove(LoaderVariable);
+
+            local.Process = Process.Start(start);
 
             SrLogger.LogMessage($"Splitscreen: started player {local.Slot}");
         }
@@ -297,6 +301,8 @@ internal static partial class LocalPlayers
     }
 
     private static void OnPlayersChanged(PlayerChange change) => MainThreadDispatcher.Instance?.Enqueue(() => Changed?.Invoke());
+
+    private const string LoaderVariable = "MELONLOADER_LOADED";
 
     private const float ArrangeSeconds = 0.5f;
 

@@ -18,12 +18,14 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 284b039642335e7b3893c2c850eb1e66  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 4d7fa365e4b270271444a3f0ce398da3  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 4d7fa365e4b270275dedf13970bbec15  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using HarmonyLib;
+using Il2CppMonomiPark.SlimeRancher.Input;
 using Il2CppMonomiPark.SlimeRancher.Options;
 using SR2MP.Shared.Splitscreen;
+using UnityEngine.InputSystem;
 
 namespace SR2MP.Patches.Splitscreen;
 
@@ -62,6 +64,22 @@ internal static class OnStorageInitialize
         {
             SrLogger.LogError($"Splitscreen: a player's save folder could not be set up: {ex}");
         }
+    }
+}
+
+/// <summary>
+/// Keeps the game on one pad when it is duplicate (because of steam or any other "emulation" application)
+/// </summary>
+[HarmonyPatch(typeof(InputDeviceTracker), nameof(InputDeviceTracker.SetInputDevice))]
+internal static class OnInputDevice
+{
+    public static bool Prefix(InputDeviceTracker __instance, InputDevice device, ref bool __result)
+    {
+        if (SplitscreenInput.MayChange(__instance._currentDevice, device)) return true;
+
+        __result = false;
+
+        return false;
     }
 }
 
