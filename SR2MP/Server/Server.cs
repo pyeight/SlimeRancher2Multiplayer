@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: ec46e8640b751593702a81f515379180  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 9beb0df490fc726568b70b6edfc9534f  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 9beb0df490fc7265928eb6c0ce1f0018  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections.Concurrent;
@@ -486,13 +486,16 @@ public sealed class SR2MPServer
         ClientManager.RemoveClient(connection.EndPoint);
     }
 
+    private readonly HashSet<string> kicked = new(StringComparer.Ordinal);
+
     private void OnClientRemoved(ClientInfo client)
         => MainThreadDispatcher.Instance.Enqueue(() => HandleClientRemoved(client));
 
     private void HandleClientRemoved(ClientInfo client)
     {
         var playerId = client.PlayerId;
-        
+        var wasKicked = kicked.Remove(playerId);
+
         var player = PlayerManager.GetPlayer(playerId);
         if (player == null) return;
 
@@ -520,17 +523,19 @@ public sealed class SR2MPServer
 
         SrLogger.LogMessage($"Player {playerId} left the server");
 
+        var goodbye = wasKicked ? $"{username} was removed from the world!" : $"{username} left the world!";
+
         var leaveChatPacket = new ChatMessagePacket
         {
             Username = "SYSTEM",
-            Message = $"{username} left the world!",
+            Message = goodbye,
             MessageID = $"SYSTEM_LEAVE_{playerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
             MessageType = ChatOverlay.SystemMessageDisconnect
         };
         SendToAll(leaveChatPacket);
 
         ChatOverlay.Instance.RegisterSystemMessage(
-            $"{username} left the world!",
+            goodbye,
             $"SYSTEM_LEAVE_HOST_{playerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
             ChatOverlay.SystemMessageDisconnect
         );
@@ -582,25 +587,11 @@ public sealed class SR2MPServer
         SendToClient(new KickPacket { Reason = reason }, target.EndPoint);
         net?.Flush();
 
+        kicked.Add(playerId);
         ClientManager.RemoveClient(target.EndPoint);
 
         if (connections.TryGetValue(target.EndPoint, out var connection))
             net?.Kick(connection, reason);
-
-        var kickChatPacket = new ChatMessagePacket
-        {
-            Username = "SYSTEM",
-            Message = $"{username} was removed from the world!",
-            MessageID = $"SYSTEM_KICK_{playerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
-            MessageType = ChatOverlay.SystemMessageDisconnect
-        };
-
-        SendToAll(kickChatPacket);
-
-        ChatOverlay.Instance.RegisterSystemMessage(
-            $"{username} was removed from the world!",
-            $"SYSTEM_KICK_HOST_{playerId}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
-            ChatOverlay.SystemMessageDisconnect);
 
         SrLogger.LogMessage($"Kicked {username} ({playerId}){(string.IsNullOrWhiteSpace(reason) ? string.Empty : $": {reason}")}");
 
