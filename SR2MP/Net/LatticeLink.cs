@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: eacc57ebd728e636b273ebb34762fc01  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: b3d0b7d80612d6e1068c49dcb3e1b62d  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: b3d0b7d80612d6e1e50ffea8ff8a01ac  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Buffers;
@@ -54,7 +54,7 @@ internal static class LatticeLink
     private static NetworkConfiguration Base() => new()
     {
         TypeWidth = PacketTypeWidth.Byte,
-        ProtocolVersion = 5,
+        ProtocolVersion = 7,
         Identity = new SessionIdentity
         {
             Game = "Slime Rancher 2",
