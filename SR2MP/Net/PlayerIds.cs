@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: de4da62251aa4215e4e23a3240fc36d1  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 4595f19d76fa199efd37d53b5473d0ef  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 4595f19d76fa199e63177341b0ff05f0  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Security.Cryptography;
@@ -72,6 +72,22 @@ internal static class PlayerIds
 
         return "S" + Convert.ToHexString(hmac.ComputeHash(BitConverter.GetBytes(steamId))).ToLowerInvariant()[..15];
     }
+
+    /// <summary>
+    /// The same for this player however they join
+    /// </summary>
+    internal static string StateKeyFor(string hostId)
+    {
+        if (hostId.Length == 0) return string.Empty;
+
+        var account = Steam.SteamLobbies.Available ? Steam.SteamNative.LocalId : 0;
+
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(LocalInstall));
+
+        return Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes($"state:{hostId}:{account}"))).ToLowerInvariant()[..StateKeyLength];
+    }
+
+    internal const int StateKeyLength = 32;
 
     /// <summary>
     /// Whether an id is one the host made up rather than one the online service vouched for

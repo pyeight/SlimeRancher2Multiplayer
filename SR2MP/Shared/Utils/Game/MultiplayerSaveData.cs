@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: d965b48d892114347eb2001e31cd8043  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 993040ee77090a50f58c8c327c3235dd  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 993040ee77090a5042eb1c3e0e98bbce  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Starlight.Saving;
@@ -40,6 +40,11 @@ internal sealed class MultiplayerSaveData : RootSave
 internal sealed class PlayerData : SubSave
 {
     [StoreInSave] public string Username = string.Empty;
+
+    /// <summary>
+    /// What the player is known for by however they join
+    /// </summary>
+    [StoreInSave] public string Key = string.Empty;
 
     /// <summary>
     /// When the host last heard from them, as UTC ticks

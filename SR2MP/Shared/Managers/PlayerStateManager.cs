@@ -18,12 +18,13 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: a6c02dcd23818305375a4dff542972a1  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 041ac9db35d789b82a20edf62ff41f67  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 041ac9db35d789b83d242994dd52d41b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Net;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
 using Il2CppMonomiPark.SlimeRancher.Economy;
+using SR2MP.Net;
 using SR2MP.Packets.Player;
 using SR2MP.Shared.Utils;
 using SR2MP.Shared.Session;
@@ -372,6 +373,37 @@ internal static partial class PlayerStateManager
     /// </summary>
     internal static bool HasStoredComponents(string playerId)
         => Entry(playerId).HasComponents;
+
+    /// <summary>
+    /// Moves what a player had under another id to the one they joined with now
+    /// </summary>
+    internal static void FindStored(string playerId, string key)
+    {
+        if (key.Length != PlayerIds.StateKeyLength) return;
+
+        var own = Entry(playerId);
+        var latest = Stored.Where(entry => entry.Key != playerId && entry.Value.Key == key && !IsOnline(entry.Key))
+            .OrderByDescending(entry => entry.Value.LastSeen)
+            .FirstOrDefault();
+
+        own.Key = key;
+
+        if (latest.Value == null || latest.Value.LastSeen <= own.LastSeen) return;
+
+        Stored[playerId] = latest.Value;
+
+        if (own.LastSeen == 0)
+        {
+            Stored.Remove(latest.Key);
+        }
+        else
+        {
+            own.Key = string.Empty;
+            Stored[latest.Key] = own;
+        }
+
+        SrLogger.LogMessage($"PlayerState: {playerId} was here before as {latest.Key}, moved their state over");
+    }
 
     /// <summary>
     /// Sends the joining player's last captured state to them
