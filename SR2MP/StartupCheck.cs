@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: b6a939cb21df95909cd504ae92017850  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 9c842931e5e39b008a6698c754235a4c  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 9c842931e5e39b00f832199c6b23ad6d  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Runtime.InteropServices;
@@ -57,7 +57,9 @@ internal static class StartupCheck
 
     public static void Initialize()
     {
+#if !NEXUS
         Updater.CleanUp();
+#endif
 
         if (DevMode)
         {
@@ -168,15 +170,22 @@ internal static class StartupCheck
             client.Timeout = TimeSpan.FromSeconds(5);
 
             const string currentModVersion = BuildInfo.Version;
+#if NEXUS
+            var latestVersion = (await client.GetStringAsync(VersionUrl)).Trim();
+#else
             var offer = await Updater.FetchAsync(client);
             var latestVersion = offer?.Version ?? (await client.GetStringAsync(VersionUrl)).Trim();
+#endif
 
             switch (CompareVersions(currentModVersion, latestVersion))
             {
                 case < 0:
-                    var blocker = offer == null ? null : await TryUpdateAsync(offer, installedGameVersion);
+                    string? blocker = null;
+#if !NEXUS
+                    if (offer != null) blocker = await TryUpdateAsync(offer, installedGameVersion);
 
                     if (shouldQuit) break;
+#endif
 
                     ShowMessageBox(
                         "Your SR2MP mod is outdated!\n\n" +
@@ -223,6 +232,7 @@ internal static class StartupCheck
         }
     }
 
+#if !NEXUS
     /// <summary>
     /// Installs the latest released version of the mod
     /// </summary>
@@ -253,6 +263,7 @@ internal static class StartupCheck
         shouldQuit = true;
         return null;
     }
+#endif
 
     private static void ShowMessageBox(string text, string caption, uint type, bool error)
     {

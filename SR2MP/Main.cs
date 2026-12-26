@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 78e62b0866bc98dfa70642ca3ada82be  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: e2de57ad849a09b309b1f1f6709ecaa3  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: e2de57ad849a09b3195d7782041f6a3f  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Reflection;
@@ -61,7 +61,11 @@ public sealed class Main : StarlightExpansionV01
         Contributors = BuildInfo.Contributors,
         Description = BuildInfo.Description,
         SourceCode = BuildInfo.SourceCode,
+#if NEXUS
+        Version = BuildInfo.Version + " nexus",
+#else
         Version = BuildInfo.Version,
+#endif
         Nexus = BuildInfo.Nexus,
         Discord = BuildInfo.Discord,
         UsePrism = BuildInfo.UsePrism,
@@ -205,7 +209,9 @@ public sealed class Main : StarlightExpansionV01
 
     internal static bool RockPlortBug => preferences.GetEntry<bool>("the_rock_plorts_are_coming").Value;
 
+#if !NEXUS
     internal static bool AutoUpdate => preferences?.GetEntry<bool>("auto_update")?.Value ?? true;
+#endif
 
     internal static int MaxPlayers => preferences?.GetEntry<int>("max_players")?.Value ?? 16;
     internal static int SteamLobbyVisibility => preferences?.GetEntry<int>("steam_lobby_visibility")?.Value ?? 1;
@@ -226,7 +232,9 @@ public sealed class Main : StarlightExpansionV01
         Hidden("allow_cheats", false);
         preferences.CreateEntry("streamer_mode", false, display_name: "Streamer Mode");
         preferences.CreateEntry("disable_achievements", true, display_name: "Disable Achievements");
+#if !NEXUS
         Shown("auto_update", true, "Update Automatically");
+#endif
 
         preferences.CreateEntry("recent_port", string.Empty, is_hidden: true);
         preferences.CreateEntry("recent_ip", string.Empty, is_hidden: true);

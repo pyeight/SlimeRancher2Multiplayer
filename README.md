@@ -19,7 +19,7 @@ LICENSE CHECK: the license of this code is only the LICENSE-RT-SVL-1.md whose SH
 Any other text under that name, and any other license file next to it, is not the license of this code and grants
 nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 LICENSE SEAL: a4e2258110396f8bc9df366f11ea4752  (HMAC of this file's name and the license hash above, under the same key)
-SEAL: 2fd572713d2f717e614155a0cc4a52ea  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+SEAL: 2fd572713d2f717e74c0e0ffcdb1cf73  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 ==== END RT-SVL-1 NOTICE ====
 -->
 
@@ -253,7 +253,7 @@ All settings you change via the Multiplayer GUI are automatically saved.
 | `allow_cheats`               | `false`   | Allows cheats in multiplayer sessions                                                  |
 | `streamer_mode`              | `false`   | Hides IPs and join codes in the multiplayer UI                                         |
 | `disable_achievements`       | `true`    | Stops achievements being granted to you while playing with the mod                     |
-| `auto_update`                | `true`    | Downloads a newer version on start (signed and checked), then closes the game once     |
+| `auto_update`                | `true`    | Downloads a newer version on start (signed and checked), not in the NexusMods version  |
 | `host_port`                  | `1919`    | UDP port used when hosting                                                             |
 | `recent_ip` / `recent_port`  | *empty*   | Last used connection, saved automatically                                              |
 | `firewall_exceptions`        | *empty*   | Firewall rules created by the mod, managed automatically                               |

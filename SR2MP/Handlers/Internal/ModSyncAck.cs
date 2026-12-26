@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: ce4467eed3d20494f2ab2410353d0e5e  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: a3a91ad0d07bfee98ab943f4f0362b47  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: a3a91ad0d07bfee92349fcb1e28d14b7  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Net;
@@ -111,7 +111,9 @@ internal sealed class ModSyncAckHandler : BasePacketHandler<ModSyncPacket>
             AllowCheats = Main.AllowCheats,
             VoiceProximity = VoiceSettings.Proximity,
             SeparateUpgrades = SessionSettings.SeparateUpgrades,
+#if !NEXUS
             CountWorld = UsageCounts.HostWorld,
+#endif
             NetData = netData
         };
 

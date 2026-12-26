@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 41cd028ff6018ec8a33e4df8a860e10b  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: e82668920703fbfc52a5b1c0e96720e0  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: e82668920703fbfc8c114f219870bbe1  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Net;
@@ -223,7 +223,9 @@ internal sealed class ReSyncManager
         AllowCheats = Main.AllowCheats,
         VoiceProximity = VoiceSettings.Proximity,
         SeparateUpgrades = SessionSettings.SeparateUpgrades,
+#if !NEXUS
         CountWorld = UsageCounts.HostWorld
+#endif
     };
 
     [ThreadStatic] private static Dictionary<PacketType, int>? noting;

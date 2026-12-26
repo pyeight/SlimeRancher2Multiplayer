@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 430bb665d34fb97ab94cbcba0d7f65eb  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 4e25024ab622204da1ef93d6171d12d0  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 4e25024ab622204d6930b74ee55ee724  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections.Concurrent;
@@ -59,7 +59,9 @@ internal sealed class MainThreadDispatcher : MonoBehaviour
 
     private static readonly (string What, Action Tick)[] Ticks =
     {
+#if !NEXUS
         ("usage counts",       () => SR2MP.Net.UsageCounts.Tick()),
+#endif
         ("player statuses",    () => SR2MP.Net.Badges.Tick()),
         ("map markers",        () => SR2MP.Shared.Managers.NetworkWorldMarkerManager.Tick()),
         ("ownership by touch", () => SR2MP.Shared.Managers.TouchOwnership.Tick()),

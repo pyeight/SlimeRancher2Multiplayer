@@ -6,11 +6,14 @@ Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Release|Any CPU = Release|Any CPU
+		Nexus|Any CPU = Nexus|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
 		{236B0ADD-5182-4534-B230-B2E4F7A7B09B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{236B0ADD-5182-4534-B230-B2E4F7A7B09B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{236B0ADD-5182-4534-B230-B2E4F7A7B09B}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{236B0ADD-5182-4534-B230-B2E4F7A7B09B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{236B0ADD-5182-4534-B230-B2E4F7A7B09B}.Nexus|Any CPU.ActiveCfg = Nexus|Any CPU
+		{236B0ADD-5182-4534-B230-B2E4F7A7B09B}.Nexus|Any CPU.Build.0 = Nexus|Any CPU
 	EndGlobalSection
 EndGlobal
