@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 5611cdcc1317b6a584deca707cb89c72  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 7ed3acc967fb32720bc4feac4c1423b4  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 7ed3acc967fb3272e4a07899531a7aa5  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Net;
@@ -33,15 +33,15 @@ internal sealed class MarketPriceHandler : BasePacketHandler<MarketPricePacket>
 {
     protected override bool Handle(MarketPricePacket packet, IPEndPoint? _)
     {
-        var plortEconomy = SceneContext.Instance.PlortEconomyDirector;
-        var i = 0;
+        var values = SceneContext.Instance.PlortEconomyDirector._currValueMap;
 
-        foreach (var price in plortEconomy._currValueMap._entries)
+        foreach (var price in packet.Prices)
         {
-            if (price.value is not null)
-                (price.value.CurrValue, price.value.PrevValue) = packet.Prices[i];
+            if (!ActorManager.ActorTypes.TryGetValue(price.Plort, out var plort) || !plort) continue;
+            if (!values.TryGetValue(plort, out var value) || value == null) continue;
 
-            i++;
+            value.CurrValue = price.Current;
+            value.PrevValue = price.Previous;
         }
 
         try

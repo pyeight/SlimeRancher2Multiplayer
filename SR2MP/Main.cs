@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 78e62b0866bc98dfa70642ca3ada82be  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: e2de57ad849a09b3195d7782041f6a3f  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: e2de57ad849a09b3703b7d082a3ecd53  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Reflection;
@@ -342,6 +342,7 @@ public sealed class Main : StarlightExpansionV01
 
                 Server.OnServerStarted += () =>
                 {
+                    ActorManager.UseOwnTypes();
                     CheatsEnabled = AllowCheats;
                     SessionSettings.AdoptHostPreferences();
                 };
@@ -387,7 +388,7 @@ public sealed class Main : StarlightExpansionV01
 
     private static void BuildTables(GameContext gameContext)
     {
-        ActorManager.Initialize(gameContext);
+        ActorManager.Initialize();
         tablesBuilt = true;
 
         NetworkSceneManager.BuildTables(gameContext);

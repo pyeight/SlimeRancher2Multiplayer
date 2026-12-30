@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: a9c43a6f6d391ce02cf331e357b7b05a  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: b838d7ba1850daab1ae58893375100b0  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: b838d7ba1850daab9c94f4b8c4220279  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
@@ -85,7 +85,7 @@ internal struct NetworkAmmoSlot : INetObject
     public readonly AmmoSlot ToGameAmmoSlot() => new()
     {
         _count = Count,
-        _id = ActorManager.ActorTypes[Identifiable],
+        _id = ActorManager.ActorTypes.GetValueOrDefault(Identifiable),
         // _isUnlockedValue = new NullableFloatProperty(1),
         _maxCountValue = new NullableFloatProperty((float)MaxCount),
     };

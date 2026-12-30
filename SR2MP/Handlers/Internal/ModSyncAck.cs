@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: ce4467eed3d20494f2ab2410353d0e5e  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: a3a91ad0d07bfee92349fcb1e28d14b7  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: a3a91ad0d07bfee980fffa8b411deea7  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Net;
@@ -28,6 +28,7 @@ using SR2MP.Net;
 using SR2MP.Packets.Internal;
 using SR2MP.Packets.Utils;
 using SR2MP.Shared.Managers;
+using SR2MP.Shared.ModSupport;
 using SR2MP.Shared.Session;
 using SR2MP.Shared.Voice;
 using Starlight.Networking;
@@ -67,7 +68,7 @@ internal sealed class ModSyncAckHandler : BasePacketHandler<ModSyncPacket>
             return false;
         }
 
-        var problems = MultiplayerMods.Compare(MultiplayerMods.Local(), packet.Synced);
+        var problems = MultiplayerMods.Compare(StarlightMods.Compared(), packet.Synced);
 
         if (problems.Count > 0)
         {
@@ -75,6 +76,13 @@ internal sealed class ModSyncAckHandler : BasePacketHandler<ModSyncPacket>
 
             Main.Server.SendToClient(new ConnectionDenyPacket { Reason = $"Your mods don't match the host's:\n{string.Join("\n", problems)}" }, clientEp!);
             Main.Server.ClientManager.RemoveClient(clientEp!);
+
+            return false;
+        }
+
+        if (packet.TypesHash != NetworkActorManager.TypesHash)
+        {
+            ActorManager.SendActorTypeRegistry(clientEp!);
 
             return false;
         }
@@ -121,8 +129,6 @@ internal sealed class ModSyncAckHandler : BasePacketHandler<ModSyncPacket>
 
         Main.Server.SendToClient(ackPacket, clientEp!);
         
-        ActorManager.SendActorTypeRegistry(clientEp!);
-
         ReSyncManager.SynchronizeClient(packet.PlayerId, clientEp!);
 
         SrLogger.LogMessage(

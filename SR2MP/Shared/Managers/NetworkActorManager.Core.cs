@@ -18,39 +18,33 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 1ef398110253e669c9afee669407422c  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: b019948af3c34742d920c4ab4291a625  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: b019948af3c34742f92f51510f620ce6  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
 using Il2CppMonomiPark.SlimeRancher.SceneManagement;
 using SR2MP.Components.Actor;
+using SR2MP.Patches.UI;
 
 namespace SR2MP.Shared.Managers;
 
 internal sealed partial class NetworkActorManager
 {
     public readonly Dictionary<long, IdentifiableModel> Actors = new();
-    public readonly Dictionary<int, IdentifiableType> ActorTypes = new();
 
-    public static int GetPersistentID(IdentifiableType type)
-        => GameContext.Instance.AutoSaveDirector._saveReferenceTranslation.GetPersistenceId(type);
-
-    internal void Initialize(GameContext context)
+    internal void Initialize()
     {
-        ActorTypes.Clear();
         Actors.Clear();
 
-        foreach (var type in context.AutoSaveDirector._saveReferenceTranslation._identifiableTypeLookup)
-            ActorTypes.TryAdd(GetPersistentID(type.value), type.value);
-
-        ActorTypes[-1] = null!;
+        UseOwnTypes();
 
         StartCoroutine(ZoneLoadingLoop());
         StartCoroutine(ZoneLoop());
         StartCoroutine(OwnUnownedSlimesLoop());
         StartCoroutine(ActorQueueLoop());
         StartCoroutine(RadiancyGuardLoop());
+        StartCoroutine(StuckPauseMenu.WatchLoads());
     }
 
     private IEnumerator ActorQueueLoop()

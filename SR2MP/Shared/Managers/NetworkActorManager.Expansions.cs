@@ -18,11 +18,10 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: fdfaac50a2ff880ca25dccd2c9ee36aa  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 289757ddd3575421fc474c87cc610081  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 289757ddd3575421fea9be02fc760d2b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections;
-using System.Net;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
 using Il2CppMonomiPark.SlimeRancher.Player.PlayerItems;
 using Il2CppMonomiPark.SlimeRancher.VFX;
@@ -70,28 +69,10 @@ internal sealed partial class NetworkActorManager
             packet.Sleeping = slimeModel.isSleeping;
             packet.PrimaryAppearance = slimeModel.firstAppearanceSaveSet;
             packet.SecondaryAppearance = slimeModel.secondAppearanceSaveSet;
-            packet.Radiancy = (byte)ActorAppearanceType.Default;
+            packet.Radiancy = (byte)SlimeRadiancy.Of(slimeModel);
         }
 
         Main.SendToAllOrServer(packet);
-    }
-    
-    internal void SendActorTypeRegistry(IPEndPoint clientEndPoint)
-    {
-        if (!Main.Server.IsRunning) return;
-
-        var packet = new ActorTypeRegistryPacket
-        {
-            Registry = new Dictionary<int, string>(ActorTypes.Count)
-        };
-
-        foreach (var (persistentId, type) in ActorTypes)
-        {
-            if (type == null) continue;
-            packet.Registry[persistentId] = type.ReferenceId;
-        }
-
-        Main.Server.SendToClient(packet, clientEndPoint);
     }
     
     internal static bool ApplyRadiancy(SlimeModel slime, ActorAppearanceType radiancy = ActorAppearanceType.Default)

@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 08fb99bbc8450eb01bf4ff3c3425a829  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 154bc68dcb8792f18571c2460ad8407b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 154bc68dcb8792f148b62810fa539801  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using HarmonyLib;
@@ -36,6 +36,6 @@ internal static class PriceResetPatch
     public static void Postfix()
     {
         if (Main.Server.IsRunning)
-            Main.SendToAllOrServer(new MarketPricePacket { Prices = CurrentPlortPrices! });
+            Main.SendToAllOrServer(new MarketPricePacket { Prices = CurrentPlortPrices });
     }
 }

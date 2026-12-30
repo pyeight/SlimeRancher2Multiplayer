@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 87fb734777c29c9d60dde65b32a5fe76  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: b5a8af35b9caac6d9221dd3a126b198e  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: b5a8af35b9caac6d9f920c2b10f6c51e  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Net;
@@ -34,24 +34,11 @@ internal sealed class ActorTypeRegistryHandler : BasePacketHandler<ActorTypeRegi
     protected override bool Handle(ActorTypeRegistryPacket packet, IPEndPoint? _)
     {
         if (Main.Server.IsRunning) return false;
-        
-        ActorManager.ActorTypes[-1] = null!;
 
-        foreach (var (persistentId, referenceId) in packet.Registry)
-        {
-            var type = ActorManager.ActorTypes.Values
-                .FirstOrDefault(type => type?.ReferenceId == referenceId);
+        ActorManager.UseHostTypes(packet.Registry);
 
-            if (type == null)
-            {
-                SrLogger.LogWarning(
-                    $"[ActorTypeRegistry] Unknown IdentifiableType: referenceId={referenceId} persistentId={persistentId}");
-                continue;
-            }
+        ModSyncHandler.Answer();
 
-            ActorManager.ActorTypes[persistentId] = type;
-        }
-        
-        return true;
+        return false;
     }
 }

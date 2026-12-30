@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 7518cd53ac58a45f10607d7bdc3fdc77  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 495aa5b857fe6bf702dfe5a1d220b813  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 495aa5b857fe6bf7344bbe149e0ca715  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Net;
@@ -26,7 +26,8 @@ using SR2MP.Api;
 using SR2MP.Packets;
 using SR2MP.Packets.Internal;
 using SR2MP.Packets.Utils;
-using Starlight.Networking;
+using SR2MP.Shared.Managers;
+using SR2MP.Shared.ModSupport;
 
 namespace SR2MP.Handlers.Internal;
 
@@ -34,6 +35,15 @@ namespace SR2MP.Handlers.Internal;
 internal sealed class ModSyncHandler : BasePacketHandler<EmptyPacket>
 {
     protected override bool Handle(EmptyPacket packet, IPEndPoint? clientEp)
+    {
+        if (!Main.Server.IsRunning) ActorManager.UseOwnTypes();
+
+        Answer();
+
+        return false;
+    }
+
+    internal static void Answer()
     {
         var dict = new Dictionary<uint, ModData>();
 
@@ -51,10 +61,9 @@ internal sealed class ModSyncHandler : BasePacketHandler<EmptyPacket>
         {
             PlayerId = LocalID,
             Mods = dict,
-            Synced = MultiplayerMods.Local().ToArray()
+            Synced = StarlightMods.Compared(),
+            TypesHash = NetworkActorManager.TypesHash
         };
         Main.Client.SendPacket(modSyncPacket);
-
-        return false;
     }
 }

@@ -18,24 +18,30 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: e143444a431751d903c0137f87c3c736  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 90081b67479a8dda4e63dec502883aab  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 90081b67479a8dda4a097215806e6b2d  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using SR2MP.Packets.Utils;
 
 namespace SR2MP.Packets.Economy;
 
-internal sealed class MarketPricePacket : IPacket
+internal sealed class MarketPricePacket() : FieldPacket(PacketType.MarketPriceChange, NetworkChannel.Economy)
 {
-    public (float Current, float Previous)[] Prices = Array.Empty<(float, float)>();
+    internal sealed class Price : FieldRecord
+    {
+        public int Plort;
+        public float Current;
+        public float Previous;
 
-    public PacketType Type => PacketType.MarketPriceChange;
-    public PacketReliability Reliability => PacketReliability.Reliable;
-    public NetworkChannel Channel => NetworkChannel.Economy;
+        protected override void Fields(FieldWire io)
+        {
+            io.PackedInt(ref Plort);
+            io.Single(ref Current);
+            io.Single(ref Previous);
+        }
+    }
 
-    public void Serialise(PacketWriter writer)
-        => writer.WriteArray(Prices, PacketWriterDels.Tuple<(float, float)>.Writer);
+    public List<Price> Prices = new();
 
-    public void Deserialise(PacketReader reader)
-        => Prices = reader.ReadArray(PacketReaderDels.Tuple<(float, float)>.Reader)!;
+    protected override void Fields(FieldWire io) => io.Records(ref Prices);
 }

@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: da31c6b1c5c241cac994b7e1720ac1ec  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 50a0d646be670dc74a39c35ac15d1d14  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 50a0d646be670dc72ef46e8ebefbb7f5  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppMonomiPark.SlimeRancher.DataModel;
@@ -58,7 +58,7 @@ internal static class GordoSlimeModels
             gameObj = null
         };
 
-        if (typeId >= 0) model.identifiableType = ActorManager.ActorTypes[typeId];
+        if (typeId >= 0) model.identifiableType = ActorManager.ActorTypes.GetValueOrDefault(typeId);
 
         return model;
     }
