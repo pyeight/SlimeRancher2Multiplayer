@@ -19,7 +19,7 @@ LICENSE CHECK: the license of this code is only the LICENSE-RT-SVL-1.md whose SH
 Any other text under that name, and any other license file next to it, is not the license of this code and grants
 nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 LICENSE SEAL: a4e2258110396f8bc9df366f11ea4752  (HMAC of this file's name and the license hash above, under the same key)
-SEAL: 2fd572713d2f717e685baa985af763af  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+SEAL: 2fd572713d2f717e9fc931618e3d3f27  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 ==== END RT-SVL-1 NOTICE ====
 -->
 

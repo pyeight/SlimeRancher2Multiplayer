@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: d0de364708556b78ae2f4d34bea9ea43  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: fc1a95e90d425e876ef03952e7569192  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: fc1a95e90d425e8741fb6f7a834cb349  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
@@ -97,7 +97,7 @@ internal sealed partial class NetworkActor
     [HideFromIl2Cpp]
     private void ShowPose(SlimeMood mood)
     {
-        if (!Main.SlimeAiGate || !FindPose()) return;
+        if (!FindPose()) return;
 
         var wiggles = mood.HasFlag(SlimeMood.Wiggling);
         var faded   = mood.HasFlag(SlimeMood.Faded);
@@ -134,7 +134,7 @@ internal sealed partial class NetworkActor
     /// </summary>
     internal void ShowSleep(bool asleep)
     {
-        if (!Main.SlimeAiGate || !FindPose() || !nap) return;
+        if (!FindPose() || !nap) return;
 
         if (!face) face = GetComponentInChildren<SlimeFaceAnimator>(true);
         if (!face || face!._isAsleep == asleep) return;

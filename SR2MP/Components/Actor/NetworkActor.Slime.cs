@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: a43c2bf973808bedd9fbd147d61e1464  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 1334d283d90bff0af0f35b96491a5ece  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 1334d283d90bff0afa2fc053f420d9f4  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
@@ -100,9 +100,10 @@ internal sealed partial class NetworkActor
             if (plexer.enabled != run)
                 plexer.enabled = run;
 
+            if (LocallyOwned || run) EndShownPose();
+
             if (LocallyOwned)
             {
-                EndShownPose();
                 ApplyReceivedTimers();
                 TakeOverBehaviour();
             }
