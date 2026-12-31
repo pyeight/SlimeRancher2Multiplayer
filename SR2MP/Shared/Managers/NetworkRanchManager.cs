@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 5d68c425c89c9d31beea69b4dcf6324c  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 4b06bb5925edbc776ab0f5b9a54d61d8  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 4b06bb5925edbc776a6679161fe6a776  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime;
@@ -32,9 +32,7 @@ namespace SR2MP.Shared.Managers;
 /// </summary>
 internal static class NetworkRanchManager
 {
-    private const float WakeMargin = 100f;
-
-    private static readonly HashSet<int> RanchGroups = new();
+    private static readonly Dictionary<string, (int Group, Bounds[] Bounds)> Places = new();
     private static readonly List<RanchCellFastForwarder> LoadedCells = new();
     private static int loadedGroup = -1;
 
@@ -52,23 +50,11 @@ internal static class NetworkRanchManager
 
         var now = GameState.world.worldTime;
 
-        if (LoadedCells.Count > 0)
-        {
-            RanchGroups.Add(group);
-
-            foreach (var cell in LoadedCells)
-            {
-                if (cell && OtherPlayerNear(cell._region, group))
-                    MoveUp(cell._model, now);
-            }
-
-            return;
-        }
-
-        if (!OtherPlayerAtRanch()) return;
-
         foreach (var cell in GameState.GetRanchModel()._ranchCells)
-            MoveUp(cell.Value, now);
+        {
+            if (Places.TryGetValue(cell.Key, out var place) && OtherPlayerKeepsAwake(place.Group, place.Bounds))
+                MoveUp(cell.Value, now);
+        }
     }
 
     private static void FindLoadedCells(int group)
@@ -78,6 +64,25 @@ internal static class NetworkRanchManager
         loadedGroup = group;
         LoadedCells.Clear();
         LoadedCells.AddRange(Object.FindObjectsOfType<RanchCellFastForwarder>());
+
+        foreach (var cell in LoadedCells)
+        {
+            if (cell._region) Places[cell._id] = (group, WakingBounds(cell._region));
+        }
+    }
+
+    private static Bounds[] WakingBounds(Region cell)
+    {
+        var bounds = new List<Bounds> { cell.Bounds };
+
+        if (cell.neighborRegions == null) return bounds.ToArray();
+
+        foreach (var neighbor in cell.neighborRegions)
+        {
+            if (neighbor) bounds.Add(neighbor.Bounds);
+        }
+
+        return bounds.ToArray();
     }
 
     private static readonly int HibernationTime = (int)IL2CPP.il2cpp_field_get_offset(
@@ -92,31 +97,94 @@ internal static class NetworkRanchManager
         if (*slept != 0) *(double*)(slept + sizeof(double)) = now;
     }
 
-    private static bool OtherPlayerNear(Region? region, int group)
+    private static readonly Vector3 DefaultWakeSize = new(20f, 10f, 20f);
+
+    private static RegionLoader? loader;
+
+    private static RegionLoader? Loader
     {
-        if (!region) return false;
-
-        var bounds = region!.Bounds;
-        bounds.Expand(WakeMargin * 2);
-
-        foreach (var player in OtherLivePlayers())
+        get
         {
-            if (player.SceneGroup == group && PlayerObjects.TryGetValue(player.PlayerId, out var body) && body
-                && bounds.Contains(body.transform.position))
-                return true;
-        }
+            if (!loader && SceneContext.Instance?.player is { } player && player)
+                loader = player.GetComponentInChildren<RegionLoader>(true);
 
-        return false;
+            return loader;
+        }
     }
 
-    private static bool OtherPlayerAtRanch()
+    /// <summary>
+    /// How far a player is from a cell
+    /// </summary>
+    private static float WakeDistance(Bounds[] cell, Vector3 player)
     {
-        foreach (var player in OtherLivePlayers())
+        var reach   = (Loader ? Loader!.WakeSize : DefaultWakeSize) / 2f;
+        var closest = float.MaxValue;
+
+        foreach (var bounds in cell)
         {
-            if (RanchGroups.Contains(player.SceneGroup)) return true;
+            var gap = bounds.ClosestPoint(player) - player;
+
+            closest = Mathf.Min(closest, Mathf.Max(Mathf.Abs(gap.x) / reach.x,
+                Mathf.Max(Mathf.Abs(gap.y) / reach.y, Mathf.Abs(gap.z) / reach.z)));
         }
 
-        return false;
+        return closest;
+    }
+
+    private static bool OtherPlayerKeepsAwake(int group, Bounds[] cell)
+    {
+        var limit = 1f + (Loader ? Loader!.UnloadBuffer : 0.1f);
+
+        return OtherLivePlayers().Any(player => player.SceneGroup == group && WakeDistance(cell, player.Position) <= limit);
+    }
+
+    /// <summary>
+    /// Whether this machine runs the feeders and collectors of a cell
+    /// </summary>
+    internal static bool RunsCell(Region region)
+    {
+        if (!Main.Server.IsRunning && !Main.Client.IsConnected) return true;
+        if (SystemContext.Instance?.SceneLoader?.CurrentSceneGroup is not { } current) return true;
+
+        var group  = NetworkSceneManager.PersistentIdOf(current);
+        var player = SceneContext.Instance?.player;
+
+        if (group < 0 || !player || !region) return true;
+
+        var cell = WakingBounds(region);
+        var mine = Mathf.Max(1f, WakeDistance(cell, player!.transform.position));
+
+        foreach (var other in OtherLivePlayers())
+        {
+            if (other.SceneGroup != group) continue;
+
+            var theirs = Mathf.Max(1f, WakeDistance(cell, other.Position));
+
+            if (theirs < mine) return false;
+            if (theirs == mine && string.CompareOrdinal(other.PlayerId, LocalID) < 0) return false;
+        }
+
+        return true;
+    }
+
+    private const double SecondsPerHour = 3600;
+
+    /// <summary>
+    /// Leaves out the feedings nobody was there for, a feeder would throw them all out at once
+    /// </summary>
+    internal static void SkipMissedFeedings(SlimeFeeder feeder)
+    {
+        if (!GameStateLoaded || feeder._model is not { } model) return;
+
+        var cycle = feeder.CalcFeedingCycleHours() * SecondsPerHour;
+
+        if (cycle <= 0) return;
+
+        var missed = Math.Floor((GameState.world.worldTime - model.nextFeedingTime) / cycle);
+
+        if (missed > 0) model.nextFeedingTime += missed * cycle;
+
+        model.remainingFeedOperations = Math.Min(model.remainingFeedOperations, feeder.ItemsPerFeeding);
     }
 
     private static IEnumerable<Client.Models.RemotePlayer> OtherLivePlayers()

@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: d4c1056d46a1ba378c5de5614cd29ac7  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: e9389d1f2a1572c3d80a649d7942a3a7  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: e9389d1f2a1572c3c44248dce257cff9  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using HarmonyLib;
@@ -35,7 +35,7 @@ internal static class OnCellDirectorAwake
 [HarmonyPatch(typeof(SlimeFeeder), nameof(SlimeFeeder.Awake))]
 internal static class OnSlimeFeederAwake
 {
-    public static void Postfix(SlimeFeeder __instance) => NetworkZoneManager.Gate(__instance);
+    public static void Postfix(SlimeFeeder __instance) => NetworkZoneManager.GateFeeder(__instance);
 }
 
 [HarmonyPatch(typeof(PlortCollector), nameof(PlortCollector.Awake))]
