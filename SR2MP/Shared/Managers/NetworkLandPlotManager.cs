@@ -18,12 +18,13 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 230bf4c76e42b4781bfd6fd8ec6dd2ef  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 79d881bee23d9fd0cfec0dcc5a421a9b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 79d881bee23d9fd0727ef9c59259c51d  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
 using SR2MP.Components.LandPlots;
+using SR2MP.Packets.Ammo;
 using SR2MP.Packets.Loading;
 using Starlight.Prism.Creators;
 
@@ -286,6 +287,29 @@ internal static class NetworkLandPlotManager
         HandlingPacket = false;
     }
 
+    /// <summary>
+    /// Applies storage to a landplot
+    /// </summary>
+    private static void ApplyStorage(LandPlotModel model, string ammoKey, NetworkAmmo? sent)
+    {
+        var ammo = sent is { AmmoSlots.Count: > 0 } ? sent.ToGameAmmo() : null;
+
+        if (ammo != null) model.siloAmmo[ammoKey] = ammo._ammoModel;
+
+        if (!model.gameObj) return;
+
+        foreach (var storage in model.gameObj.GetComponentsInChildren<SiloStorage>(true))
+        {
+            if (!storage.AmmoSetReference || storage.AmmoSetReference.Guid != ammoKey) continue;
+
+            if (ammo != null) storage.Ammo = ammo;
+
+            storage.SetModel(model);
+
+            if (ammo != null) storage.Ammo.ApplySlotData(sent!);
+        }
+    }
+
     private static void ApplyData(LandPlotModel model, InitialLandPlotsPacket.BasePlot plot)
     {
         switch (plot.Data)
@@ -310,16 +334,10 @@ internal static class NetworkLandPlotManager
 
             case InitialLandPlotsPacket.SiloData silo:
             {
-                var ammo = silo.Ammo.ToGameAmmo();
-                model.siloAmmo[SiloAmmo] = ammo._ammoModel;
+                ApplyStorage(model, SiloAmmo, silo.Ammo);
                 model.siloStorageIndices = Array.ConvertAll(silo.SelectedSlots.ToArray(), input => (int)input);
 
                 if (!model.gameObj) break;
-
-                var storage = model.gameObj.GetComponentInChildren<SiloStorage>();
-                storage.Ammo = ammo;
-                storage.SetModel(model);
-                storage.Ammo.ApplySlotData(silo.Ammo);
 
                 foreach (var activator in model.gameObj.GetComponentsInChildren<SiloStorageActivator>())
                     activator.OnActiveSlotChanged();
@@ -330,54 +348,20 @@ internal static class NetworkLandPlotManager
             case InitialLandPlotsPacket.CoopPondData pond:
             {
                 var ammoType = plot.Kind == LandPlot.Id.COOP ? CoopAmmo : PlortCollectorAmmo;
-                var pondAmmo = pond.PondAmmo!.ToGameAmmo();
-                model.siloAmmo[ammoType] = pondAmmo._ammoModel;
-
-                if (!model.gameObj) break;
-
-                foreach (var pondStorage in model.gameObj.GetComponentsInChildren<SiloStorage>(true))
-                {
-                    if (pondStorage.AmmoSetReference.Guid != ammoType)
-                        continue;
-
-                    pondStorage.Ammo = pondAmmo;
-                    pondStorage.SetModel(model);
-                    pondStorage.Ammo.ApplySlotData(pond.PondAmmo);
-                }
+                ApplyStorage(model, ammoType, pond.PondAmmo);
                 break;
             }
 
             case InitialLandPlotsPacket.CorralData corral:
             {
-                var plortCollectorAmmo = corral.PlortAmmo.ToGameAmmo();
-                model.siloAmmo[PlortCollectorAmmo] = plortCollectorAmmo._ammoModel;
-
-                var feederAmmo = corral.AutoFeederAmmo.ToGameAmmo();
-                model.siloAmmo[FeederAmmo] = feederAmmo._ammoModel;
+                ApplyStorage(model, PlortCollectorAmmo, corral.PlortAmmo);
+                ApplyStorage(model, FeederAmmo, corral.AutoFeederAmmo);
 
                 model.feederCycleSpeed = (SlimeFeeder.FeedSpeed)corral.AutoFeederSpeed;
                 model.nextFeedingTime = corral.NextFeedingTime;
                 model.remainingFeedOperations = corral.RemainingFeedings;
 
                 if (!model.gameObj) break;
-
-                foreach (var corralStorage in model.gameObj.GetComponentsInChildren<SiloStorage>(true))
-                {
-                    switch (corralStorage.AmmoSetReference.Guid)
-                    {
-                        case PlortCollectorAmmo:
-                            corralStorage.Ammo = plortCollectorAmmo;
-                            corralStorage.SetModel(model);
-                            corralStorage.Ammo.ApplySlotData(corral.PlortAmmo);
-                            break;
-
-                        case FeederAmmo:
-                            corralStorage.Ammo = feederAmmo;
-                            corralStorage.SetModel(model);
-                            corralStorage.Ammo.ApplySlotData(corral.AutoFeederAmmo);
-                            break;
-                    }
-                }
 
                 var feeder = model.gameObj.GetComponentInChildren<FeederUpgrader>(true)
                     .Feeder.transform.GetChild(0).GetComponent<SlimeFeeder>();
@@ -404,21 +388,15 @@ internal static class NetworkLandPlotManager
 
             case InitialLandPlotsPacket.IncineratorData incinerator:
             {
-                var burnerAmmo = incinerator.IncineratorAmmo!.ToGameAmmo();
-                model.siloAmmo[PlortCollectorAmmo] = burnerAmmo._ammoModel;
+                ApplyStorage(model, PlortCollectorAmmo, incinerator.IncineratorAmmo);
                 try { model.ashUnits = incinerator.AshLevel; } catch { /* ignored */ }
 
                 if (!model.gameObj) break;
 
-                var incineratorStorage = model.gameObj.GetComponentInChildren<SiloStorage>(true);
-                if (incineratorStorage)
-                {
-                    incineratorStorage.Ammo = burnerAmmo;
-                    incineratorStorage.SetModel(model);
-                    incineratorStorage.Ammo.ApplySlotData(incinerator.IncineratorAmmo);
-                }
+                var trough = model.gameObj.GetComponentInChildren<FillableAshSource>(true);
 
-                model.gameObj.GetComponentInChildren<FillableAshSource>().SetModel(model);
+                if (trough) trough.SetModel(model);
+
                 break;
             }
         }

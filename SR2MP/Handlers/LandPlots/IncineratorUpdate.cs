@@ -18,13 +18,15 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 5f87a2467d4e1d9cec3faa835e8209f0  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 8b8707b006bed97f70f41ffa194cc707  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 8b8707b006bed97fdb814166d203858f  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Net;
+using Il2CppMonomiPark.SlimeRancher.DataModel;
 using SR2MP.Handlers.Internal;
 using SR2MP.Packets.LandPlots;
 using SR2MP.Packets.Utils;
+using SR2MP.Shared.Managers;
 
 namespace SR2MP.Handlers.LandPlots;
 
@@ -33,15 +35,16 @@ internal sealed class IncineratorUpdate : BasePacketHandler<IncineratorUpdatePac
 {
     protected override bool Handle(IncineratorUpdatePacket packet, IPEndPoint? _)
     {
-        if (!GameState.landPlots.TryGetValue(packet.IncineratorId, out var model))
-            return true;
+        NetworkLandPlotManager.Change(packet.IncineratorId, model => SetAsh(model, packet.Level));
+        return true;
+    }
 
-        model.ashUnits = packet.Level;
+    private static void SetAsh(LandPlotModel model, float level)
+    {
+        model.ashUnits = level;
 
         var trough = model.gameObj ? model.gameObj.GetComponentInChildren<FillableAshSource>() : null;
 
         if (trough && trough!._plotModel != null) trough.UpdateAshPosition();
-
-        return true;
     }
 }
