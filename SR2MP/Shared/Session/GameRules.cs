@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 2043b631b08bff640e04bf65fe081dbd  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 5d6e20631ed05fcc1f8e05e4505ffedd  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 5d6e20631ed05fcca1e1564bd768201c  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Globalization;
@@ -358,7 +358,7 @@ internal static class GameRules
             Share(Rule.ShareStory,         "share_story",          "Story and calls",     PacketType.ConversationPlayed, PacketType.InitialConversations,
                                                                                           PacketType.EventRaised, PacketType.InitialEventsRaised,
                                                                                           PacketType.CommReminder),
-            Toggle(Rule.ShareRadiants, RulePage.Slimes, "share_radiants", "Share radiant finds", false),
+            Toggle(Rule.ShareRadiants, RulePage.Slimes, "share_radiants", "Share radiant finds", true),
 
             Times(Rule.WildSlimes,     RulePage.Slimes, "wild_slimes",     "Wild slimes",         0f, 3f),
             Times(Rule.WildAnimals,    RulePage.Slimes, "wild_animals",    "Wild animals",        0f, 3f),

@@ -18,13 +18,14 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 9832bda41c3ee382185b764c2cf49420  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 694f5b00b52a1253ed1c99ca93267a38  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 694f5b00b52a125342f3d97ac1a0ff59  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppTMPro;
 using SR2MP.Components.UI;
 using SR2MP.Net;
 using SR2MP.Shared.Session;
+using SR2MP.Shared.Splitscreen;
 
 namespace SR2MP.Components.Player;
 
@@ -80,7 +81,7 @@ internal partial class NetworkPlayer
             ? UsernamePanel.text
             : $"<size=70%>{badge}</size>\n{UsernamePanel.text}";
         nameTag.fontSize = Mathf.Clamp(NameTagLargest * NameTagFullSizeDistance / point.z, NameTagSmallest, NameTagLargest)
-                           * (Screen.height / 1080f);
+                           * SplitscreenScale.Overlay;
         nameTag.rectTransform.position = new Vector3(point.x * Screen.width, point.y * Screen.height, 0f);
     }
 
