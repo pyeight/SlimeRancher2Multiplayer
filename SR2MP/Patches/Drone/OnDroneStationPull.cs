@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: cce19d1350b2649757813b5204f6d83e  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: d0a97ff9ed745a99a3e9c5f04ecedc53  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: d0a97ff9ed745a9930275153ddfe2b16  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using HarmonyLib;
@@ -27,25 +27,28 @@ using Il2CppMonomiPark.SlimeRancher.Drone;
 
 namespace SR2MP.Patches.Drone;
 
-[HarmonyPatch(typeof(DroneStationGadgetModel), nameof(DroneStationGadgetModel.Pull))]
+// MelonLoader 0.7.3 breaks patches on methods with ref/out numbers
+[HarmonyPatch(typeof(GameModelPullHelpers), nameof(GameModelPullHelpers.PullGadget))]
 internal static class OnDroneStationPull
 {
-    public static void Prefix(DroneStationGadgetModel __instance)
+    public static void Prefix(GadgetModel model)
     {
+        if (model?.TryCast<DroneStationGadgetModel>() is not { } station) return;
+
         var scene = SceneContext.Instance;
 
         if (!scene || !scene.DroneDirector) return;
 
         try
         {
-            if (__instance._type == DroneType.EXPLORER_DRONE && __instance._program == null)
-                __instance.InitializeForExplorer(scene.DroneDirector, scene.TimeDirector, scene.DroneDirector.GetStationAreaResources(__instance));
+            if (station._type == DroneType.EXPLORER_DRONE && station._program == null)
+                station.InitializeForExplorer(scene.DroneDirector, scene.TimeDirector, scene.DroneDirector.GetStationAreaResources(station));
 
-            if (__instance._taskData == null) __instance.InitializeForRancher(scene.DroneDirector);
+            if (station._taskData == null) station.InitializeForRancher(scene.DroneDirector);
         }
         catch (Exception ex)
         {
-            SrLogger.LogWarning($"Could not set up drone station {__instance.actorId.Value} for the save: {ex.Message}");
+            SrLogger.LogWarning($"Could not set up drone station {station.actorId.Value} for the save: {ex.Message}");
         }
     }
 }
