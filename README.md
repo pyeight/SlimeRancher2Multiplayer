@@ -19,7 +19,7 @@ LICENSE CHECK: the license of this code is only the LICENSE-RT-SVL-1.md whose SH
 Any other text under that name, and any other license file next to it, is not the license of this code and grants
 nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 LICENSE SEAL: a4e2258110396f8bc9df366f11ea4752  (HMAC of this file's name and the license hash above, under the same key)
-SEAL: 2fd572713d2f717e74c0e0ffcdb1cf73  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+SEAL: 2fd572713d2f717e685baa985af763af  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 ==== END RT-SVL-1 NOTICE ====
 -->
 
@@ -66,7 +66,7 @@ SEAL: 2fd572713d2f717e74c0e0ffcdb1cf73  (HMAC of this file and its content under
 | Yolky            |   🟩   | Giant eggs                                              |
 | Gold & Lucky     |   🟩   | Plorts and coins                                        |
 | Tarr             |   🟩   | Bites, tentacles, water damage and chasing every player |
-| Gordo Slimes     |   🟩   | Feeding, bursting, rewards and sounds                   |
+| Gordo Slimes     |   🟩   | Including snares, feeding, bursting and rewards         |
 
 ### Ranch
 
@@ -109,18 +109,18 @@ SEAL: 2fd572713d2f717e74c0e0ffcdb1cf73  (HMAC of this file and its content under
 
 ### Multiplayer
 
-| Feature                     | Status | Details                                                        |
-|:----------------------------|:------:|:---------------------------------------------------------------|
-| Joining a world             |   🟩   | Everything above is loaded when a player joins                 |
-| Join codes & server browser |   🟩   | Fully functional                                               |
-| Steam sessions              |   🟩   | Host, join and invite over Steam                               |
-| Local splitscreen           |   🟨   | Up to 4 players on one screen, works but has some GUI problems |
-| Game rules                  |   🟩   | 40 rules set by the host                                       |
-| Kicking & banning           |   🟩   | Fully functional                                               |
-| Starlight's commands        |   🟩   | Cheats have to be allowed by the host                          |
-| Save backups                |   🟩   | Through Starlight                                              |
-| Multiplayer API             |   🟩   | Fully functional                                               |
-| Mod sync (SDK)              |   🟩   | Other mods can easily synchronise stuff through Starlight      |
+| Feature                     | Status | Details                                                   |
+|:----------------------------|:------:|:----------------------------------------------------------|
+| Joining a world             |   🟩   | Everything above is loaded when a player joins            |
+| Join codes & server browser |   🟩   | Fully functional                                          |
+| Steam sessions              |   🟩   | Host, join and invite over Steam                          |
+| Local splitscreen           |   🟩   | Up to 4 players on one screen, external VR support        |
+| Game rules                  |   🟩   | 40 rules set by the host                                  |
+| Kicking & banning           |   🟩   | Fully functional                                          |
+| Starlight's commands        |   🟩   | Cheats have to be allowed by the host                     |
+| Save backups                |   🟩   | Through Starlight                                         |
+| Multiplayer API             |   🟩   | Fully functional                                          |
+| Mod sync (SDK)              |   🟩   | Other mods can easily synchronise stuff through Starlight |
 
 <details>
 <summary><b>⚠ Late game and story (SPOILERS, click to open)</b></summary>
@@ -139,7 +139,7 @@ SEAL: 2fd572713d2f717e74c0e0ffcdb1cf73  (HMAC of this file and its content under
 | The final fight                |   🟩   | Phases, growths, water, sludge and the ending                              |
 | The Sanctuary                  |   🟩   | Room styles, decorations, sprinkles and canisters                          |
 | The caretaker & their shop     |   🟩   | Fully functional                                                           |
-| Lost and found                 |   🟩   | With the "Share radiant finds" rule                                        |
+| Lost and found                 |   🟩   | With the "Share radiant finds" rule, on by default                         |
 | The boat                       |   🟩   | Moves the same for everyone                                                |
 
 </details>
@@ -264,7 +264,7 @@ All settings you change via the Multiplayer GUI are automatically saved.
 | `separate_upgrades`          | `false`   | Host setting: everybody keeps their own upgrades instead of the host's                 |
 | `game_rules`                 | *empty*   | Host setting: what is set under Game rules in the multiplayer menu                     |
 | `slime_ai_gate`              | `true`    | Runs a slime's AI only on the player who owns it (turn off if slimes look lifeless)    |
-| `sync_radiants`              | `false`   | Special sync for radiant slimes (lost-and-found, rarity)                               |
+| `sync_radiants`              | `false`   | Old setting without effect, now the "Share radiant finds" game rule (on by default)    |
 | `voice_enabled`              | `true`    | Turns voice chat on or off                                                             |
 | `voice_*`                    | *various* | Microphone, gain, volume, range, open mic and indicator, set in the multiplayer menu   |
 | `packet_size_log`            | `false`   | Logs packet sizes (debug setting)                                                      |
