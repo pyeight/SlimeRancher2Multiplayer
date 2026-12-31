@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 2c846197f7c62ef1482106c5e1384995  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 3d0b980c2897b07af4a3c60d117909e9  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 3d0b980c2897b07a32d47b747b2cf118  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
@@ -216,7 +216,9 @@ internal sealed partial class MultiplayerMenu
     {
         var children = new List<UIBlueprint>
         {
-            Note("Open a world so other people can join", RowY(0), 26f)
+            MultiplayerSession.NeedsNewSave
+                ? Note("This multiplayer save was used already, hosting deletes it and starts a new one", RowY(0), 22f)
+                : Note("Open a world so other people can join", RowY(0), 26f)
         };
 
         var steam = Net.Steam.SteamLobbies.Available;

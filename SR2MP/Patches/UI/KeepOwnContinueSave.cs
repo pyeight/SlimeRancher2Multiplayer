@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 4bf4e3c30bf20ff4ef5afa42c7e8fa36  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 30746ddd30077fb5ca4eb801a4e29430  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 30746ddd30077fb504b21606c8bf17b3  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using HarmonyLib;
@@ -30,9 +30,6 @@ internal static class KeepOwnContinueSave
 {
     private static string? own;
 
-    private static bool IsMultiplayer(string name)
-        => name.EndsWith($"_{MultiplayerSession.SaveSlot + 1}", StringComparison.Ordinal);
-
     private static string? Swap(SavedProfile? profile)
     {
         try
@@ -41,7 +38,7 @@ internal static class KeepOwnContinueSave
 
             if (string.IsNullOrEmpty(name)) return null;
 
-            if (!IsMultiplayer(name))
+            if (!MultiplayerSession.IsMultiplayerSave(name))
             {
                 own = name;
                 return null;
@@ -70,7 +67,7 @@ internal static class KeepOwnContinueSave
         {
             var summary = saves[i];
 
-            if (summary.IsInvalid || IsMultiplayer(summary.Name)) continue;
+            if (summary.IsInvalid || MultiplayerSession.IsMultiplayerSave(summary.Name)) continue;
 
             if (summary.Name == own) return summary.Name;
 
