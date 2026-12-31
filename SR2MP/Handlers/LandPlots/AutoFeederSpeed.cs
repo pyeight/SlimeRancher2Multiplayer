@@ -18,13 +18,15 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 961c6fd8d8e0cb22db518c99233f0c36  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: fc932e53740ca241019ceda7592e4974  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: fc932e53740ca241a08f37b32866f97f  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Net;
+using Il2CppMonomiPark.SlimeRancher.DataModel;
 using SR2MP.Handlers.Internal;
 using SR2MP.Packets.LandPlots;
 using SR2MP.Packets.Utils;
+using SR2MP.Shared.Managers;
 
 namespace SR2MP.Handlers.LandPlots;
 
@@ -33,17 +35,18 @@ internal sealed class AutoFeederSpeedHandler : BasePacketHandler<AutoFeederSpeed
 {
     protected override bool Handle(AutoFeederSpeedPacket packet, IPEndPoint? _)
     {
-        if (!GameState.landPlots.TryGetValue(packet.ID, out var model) || !model.gameObj)
-            return true;
-
-        var feeder = model.gameObj.GetComponentInChildren<SlimeFeeder>();
-        if (!feeder)
-            return true;
-
-        HandlingPacket = true;
-        feeder.SetFeederSpeed(packet.Speed);
-        HandlingPacket = false;
-
+        NetworkLandPlotManager.Change(packet.ID, model => SetSpeed(model, packet.Speed));
         return true;
+    }
+
+    private static void SetSpeed(LandPlotModel model, SlimeFeeder.FeedSpeed speed)
+    {
+        model.feederCycleSpeed = speed;
+
+        var feeder = model.gameObj ? model.gameObj.GetComponentInChildren<SlimeFeeder>(true) : null;
+
+        if (!feeder || feeder!._model == null) return;
+
+        feeder.SetFeederSpeedIcon(speed);
     }
 }

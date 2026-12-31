@@ -18,11 +18,12 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: f19e02dbbd6bbe498033bd0d8c17bacf  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 5b9d63fc928e13005932ec8aff8792f5  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 5b9d63fc928e130016702ffe3ab50c00  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppMonomiPark.SlimeRancher.DataModel;
 using Il2CppMonomiPark.SlimeRancher.Event;
+using SR2MP.Packets.GordoSlime;
 
 namespace SR2MP.Shared.Managers;
 
@@ -68,6 +69,8 @@ internal static class NetworkGordoSlimeManager
     internal static void ReapplyOnSpawn(GordoEat gordoSlime)
     {
         if (!Main.Server.IsRunning && !Main.Client.IsConnected) return;
+
+        if (NetworkGordoSnareManager.SnareOf(gordoSlime) != null) return;
 
         burstEventProducer ??= gordoSlime._onBurstEvent;
 
@@ -131,6 +134,15 @@ internal static class NetworkGordoSlimeManager
         var gordoSlime = model.gameObj.GetComponent<GordoEat>();
         if (!gordoSlime) return;
 
+        ShowFeed(gordoSlime, favourite, model);
+    }
+
+    /// <summary>
+    /// Shows that a Gordo slime ate something
+    /// </summary>
+    internal static void ShowFeed(GordoEat gordoSlime, bool favourite, GordoModel? model = null)
+    {
+        var handling = HandlingPacket;
         HandlingPacket = true;
         try
         {
@@ -141,14 +153,14 @@ internal static class NetworkGordoSlimeManager
             if (gordoSlime.EatCue)
                 RemoteFXManager.PlayTransientAudio(gordoSlime.EatCue, gordoSlime.transform.position, GordoSlimeEatVolume);
 
-            model.NotifyParticipants();
+            model?.NotifyParticipants();
         }
         catch (Exception ex)
         {
             SrLogger.LogWarning($"Could not play gordo slime eat FX: {ex.Message}");
         }
 
-        HandlingPacket = false;
+        HandlingPacket = handling;
     }
     
     internal static void NotifyChange(GordoModel model)
@@ -168,6 +180,23 @@ internal static class NetworkGordoSlimeManager
         HandlingPacket = false;
     }
 
+    /// <summary>
+    /// Broadcasts to others that a Gordo slime bursts here
+    /// </summary>
+    internal static void ShareBurst(GordoEat gordoSlime)
+    {
+        var key = NetworkGordoSnareManager.KeyOf(gordoSlime);
+
+        if (WasPopped(key)) return;
+
+        MarkPopped(key);
+
+        if (NetworkGordoSnareManager.SnareOf(gordoSlime) is { } snare)
+            NetworkGordoSnareManager.BroadcastBurst(snare);
+        else
+            Main.SendToAllOrServer(new GordoSlimeBurstPacket { ID = key });
+    }
+
     internal static void Burst(GordoEat gordoSlimeEat)
     {
         if (gordoSlimeEat == null) return;
@@ -184,7 +213,13 @@ internal static class NetworkGordoSlimeManager
         {
             SrLogger.LogWarning($"Could not play gordo slime burst: {ex.Message}");
         }
-        
+
+        if (!gordoSlimeEat._rewards)
+        {
+            gordoSlimeEat.gameObject.SetActive(false);
+            return;
+        }
+
         var cue = gordoSlimeEat.BurstCue;
         var pos = gordoSlimeEat.transform.position;
 

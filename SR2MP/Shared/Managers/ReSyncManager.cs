@@ -18,10 +18,11 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 41cd028ff6018ec8a33e4df8a860e10b  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: e82668920703fbfc52a5b1c0e96720e0  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: e82668920703fbfc7dbdc94a3886eae5  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Net;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using Il2CppMonomiPark.SlimeRancher.DataModel;
 using Il2CppMonomiPark.SlimeRancher.Economy;
 using Il2CppMonomiPark.SlimeRancher.Pedia;
@@ -124,6 +125,7 @@ internal sealed class ReSyncManager
         }),
         ("DroneResources",  (_, ep) => SendDroneResourcesPacket(ep)),
         ("Actors",          (id, ep) => SendInitialActors(ep, id)),
+        ("GordoSnares",     (_, ep) => Main.Server.SendToClient(NetworkGordoSnareManager.CaptureAll(), ep)),
         ("GadgetLinks",     (_, ep) => SendGadgetLinksPacket(ep)),
         ("TeleporterLinks", (_, ep) => SendTeleporterLinksPacket(ep)),
         ("Prices",          (_, ep) => SendPricesPacket(ep)),
@@ -158,7 +160,7 @@ internal sealed class ReSyncManager
 
     private static readonly Dictionary<string, string[]> SentAfter = new()
     {
-        ["Actors"] = ["GadgetLinks", "TeleporterLinks"]
+        ["Actors"] = ["GordoSnares", "GadgetLinks", "TeleporterLinks"]
     };
 
     public static void SynchronizeClient(string playerId, IPEndPoint endPoint)
@@ -223,7 +225,9 @@ internal sealed class ReSyncManager
         AllowCheats = Main.AllowCheats,
         VoiceProximity = VoiceSettings.Proximity,
         SeparateUpgrades = SessionSettings.SeparateUpgrades,
+#if !NEXUS
         CountWorld = UsageCounts.HostWorld
+#endif
     };
 
     [ThreadStatic] private static Dictionary<PacketType, int>? noting;
@@ -265,6 +269,8 @@ internal sealed class ReSyncManager
             {
                 noting = null;
             }
+
+            if (name == "Actors") counts.TryAdd(PacketType.InitialActors, 1);
 
             if (counts.Count == 0) return;
 
@@ -822,15 +828,17 @@ internal sealed class ReSyncManager
 
         foreach (var model in ActorManager.Actors.Values)
         {
+            if (model == null) continue;
+
             var describedBelow = model.TryCast<GadgetModel>(out _) || NetworkDroneManager.IsDroneModel(model);
 
-            if (!describedBelow) snapshot.Add(NetworkActorManager.CreateInitialActor(model));
+            if (!describedBelow) Describe(model, () => NetworkActorManager.CreateInitialActor(model));
         }
 
         foreach (var model in GameState.AllGadgets())
         {
-            if (model.TryCast<GadgetModel>(out var gadget))
-                snapshot.Add(NetworkActorManager.CreateInitialGadget(gadget));
+            if (model != null && model.TryCast<GadgetModel>(out var gadget))
+                Describe(model, () => NetworkActorManager.CreateInitialGadget(gadget));
         }
 
         var actorsPacket = new InitialActorsPacket
@@ -843,6 +851,20 @@ internal sealed class ReSyncManager
         };
 
         Main.Server.SendToClient(actorsPacket, client);
+
+        return;
+
+        void Describe(IdentifiableModel model, Func<InitialActorsPacket.ActorBase> describe)
+        {
+            try
+            {
+                snapshot.Add(describe());
+            }
+            catch (Exception ex)
+            {
+                SrLogger.LogWarning($"Left actor {model.actorId.Value} out of the resync: {ex.Message}");
+            }
+        }
     }
 
     private static void SendGadgetLinksPacket(IPEndPoint client)
@@ -989,29 +1011,29 @@ internal sealed class ReSyncManager
             },
             LandPlot.Id.POND => new InitialLandPlotsPacket.CoopPondData
             {
-                PondAmmo = SerializeAmmo(plot.siloAmmo, PlortCollectorAmmo)
+                PondAmmo = SerializeAmmo(plot, PlortCollectorAmmo)
             },
             LandPlot.Id.COOP => new InitialLandPlotsPacket.CoopPondData
             {
-                PondAmmo = SerializeAmmo(plot.siloAmmo, CoopAmmo)
+                PondAmmo = SerializeAmmo(plot, CoopAmmo)
             },
             LandPlot.Id.INCINERATOR => new InitialLandPlotsPacket.IncineratorData
             {
                 AshLevel = plot.ashUnits,
-                IncineratorAmmo = SerializeAmmo(plot.siloAmmo, PlortCollectorAmmo)
+                IncineratorAmmo = SerializeAmmo(plot, PlortCollectorAmmo)
             },
             LandPlot.Id.SILO => new InitialLandPlotsPacket.SiloData
             {
                 SelectedSlots = plot.siloStorageIndices.ToList().ConvertAll(val => (byte)val),
-                Ammo = SerializeAmmo(plot.siloAmmo, SiloAmmo)
+                Ammo = SerializeAmmo(plot, SiloAmmo)
             },
             LandPlot.Id.CORRAL => new InitialLandPlotsPacket.CorralData
             {
                 AutoFeederSpeed = (byte)plot.feederCycleSpeed,
                 NextFeedingTime = plot.nextFeedingTime,
                 RemainingFeedings = plot.remainingFeedOperations,
-                PlortAmmo = SerializeAmmo(plot.siloAmmo, PlortCollectorAmmo),
-                AutoFeederAmmo = SerializeAmmo(plot.siloAmmo, FeederAmmo)
+                PlortAmmo = SerializeAmmo(plot, PlortCollectorAmmo),
+                AutoFeederAmmo = SerializeAmmo(plot, FeederAmmo)
             },
             _ => null
         };
@@ -1029,7 +1051,7 @@ internal sealed class ReSyncManager
     private static void SendPricesPacket(IPEndPoint client) => Main.Server.SendToClient(CreatePricesPacket(), client);
 
     private static MarketPricePacket CreatePricesPacket()
-        => new MarketPricePacket { Prices = CurrentPlortPrices! };
+        => new MarketPricePacket { Prices = CurrentPlortPrices };
 
     private static void SendTreasurePodsPacket(IPEndPoint client)
         => Main.Server.SendToClient(CreateTreasurePodsPacket(), client);
@@ -1062,35 +1084,46 @@ internal sealed class ReSyncManager
         return new InitialTreasurePodsPacket { TreasurePods = treasurePods };
     }
     
-    private static NetworkAmmo SerializeAmmo(
-        CppCollections.Dictionary<string, AmmoModel> siloAmmo,
-        string ammoKey)
+    private static NetworkAmmo SerializeAmmo(LandPlotModel plot, string ammoKey)
     {
-        if (!siloAmmo.ContainsKey(ammoKey))
-            return new NetworkAmmo { AmmoSlots = new Dictionary<int, NetworkAmmoSlot>() };
-
-        var slots = siloAmmo[ammoKey].Slots;
+        var slots = plot.siloAmmo.ContainsKey(ammoKey) ? plot.siloAmmo[ammoKey].Slots : null;
+        var definitions = SlotDefinitionsOf(plot.typeId, ammoKey);
         var ammoSlots = new Dictionary<int, NetworkAmmoSlot>();
 
-        for (var i = 0; i < slots.Count; i++)
+        for (var i = 0; i < Math.Max(slots?.Length ?? 0, definitions?.Length ?? 0); i++)
         {
-            var slot = slots[i];
+            var slot = i < slots?.Length ? slots[i] : null;
 
-            if (slot == null)
-                continue;
+            var ready = slot?.Definition != null;
+            var definition = ready ? slot!.Definition : i < definitions?.Length ? definitions[i] : null;
 
-            if (slot.Definition == null || slot.Definition.name == null)
+            if (definition == null || definition.name == null)
                 continue;
 
             ammoSlots[i] = new NetworkAmmoSlot
             {
-                Count = slot.Count,
-                MaxCount = slot.MaxCount,
-                Identifiable = NetworkActorManager.GetPersistentID(slot._id),
-                SlotDefinition = NetworkAmmoManager.GetId(slot.Definition)
+                Count = slot?.Count ?? 0,
+                MaxCount = ready ? slot!.MaxCount : definition._maxAmount,
+                Identifiable = slot?._id == null ? -1 : NetworkActorManager.GetPersistentID(slot._id),
+                SlotDefinition = NetworkAmmoManager.GetId(definition)
             };
         }
 
         return new NetworkAmmo { AmmoSlots = ammoSlots };
+    }
+
+    private static Il2CppReferenceArray<AmmoSlotDefinition>? SlotDefinitionsOf(LandPlot.Id plotType, string ammoKey)
+    {
+        var prefab = GameContext.Instance.LookupDirector.GetPlotPrefab(plotType);
+
+        if (!prefab) return null;
+
+        foreach (var storage in prefab.GetComponentsInChildren<SiloStorage>(true))
+        {
+            if (storage.AmmoSetReference && storage.AmmoSetReference.Guid == ammoKey)
+                return storage.AmmoSlotDefinitions;
+        }
+
+        return null;
     }
 }

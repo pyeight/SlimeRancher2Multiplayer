@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: ce6f8a384814a3a970e7db9f72cc802c  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 5202529fa793881ec2870e53dbdee938  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 5202529fa793881e8d4db47a81ac63ea  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections;
@@ -58,21 +58,29 @@ internal static class NetworkTreasurePodManager
     }
 
     /// <summary>
-    /// Applies a received state, or caches it when the pod's model does not exist yet.
+    /// Applies a received state, or caches it when there is no world to put it in yet.
     /// </summary>
     internal static void ApplyState(string id, Pod.State state)
     {
         if (string.IsNullOrEmpty(id)) return;
 
-        var pods = SceneContext.Instance.GameModel?.pods;
-        if (pods == null || !pods.TryGetValue(id, out var model) || model == null)
+        var game = SceneContext.Instance.GameModel;
+        if (game?.pods == null || game.expectingPush)
         {
             PendingStates[id] = state;
             return;
         }
 
         PendingStates.Remove(id);
-        Apply(model, state, playOpening: true);
+
+        if (game.pods.TryGetValue(id, out var model) && model != null)
+        {
+            Apply(model, state, playOpening: true);
+            return;
+        }
+
+        if (state == Pod.State.OPEN)
+            Apply(game.InitializeTreasurePodModel(id), state, playOpening: false);
     }
 
     /// <summary>

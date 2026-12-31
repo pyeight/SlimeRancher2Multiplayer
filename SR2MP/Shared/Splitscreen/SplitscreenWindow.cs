@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 03c216580ea5acb6d9e6082990f9ad66  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 42d4d0f3bb7c42a78c2f68b5b404e695  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 42d4d0f3bb7c42a7dc72ff1a0e79c011  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Runtime.InteropServices;
@@ -125,6 +125,8 @@ internal static class SplitscreenWindow
         resizes = 0;
         Holding = true;
 
+        SplitscreenScale.Enter();
+
         if (Screen.fullScreenMode != FullScreenMode.Windowed)
             Screen.SetResolution(where.width, where.height, FullScreenMode.Windowed);
         else
@@ -164,6 +166,7 @@ internal static class SplitscreenWindow
         keyboard = hasKeyboard;
         Holding = true;
 
+        SplitscreenScale.Enter();
         Keep();
     }
 
@@ -268,6 +271,8 @@ internal static class SplitscreenWindow
         Holding = false;
         keyboard = true;
 
+        SplitscreenScale.Leave();
+
         if (savedFrames)
         {
             savedFrames = false;
@@ -305,7 +310,17 @@ internal static class SplitscreenWindow
     {
         if (window != IntPtr.Zero && IsWindow(window)) return window;
 
-        var process = (uint)Environment.ProcessId;
+        window = Of(Environment.ProcessId);
+
+        return window;
+    }
+
+    /// <summary>
+    /// The window of a game
+    /// </summary>
+    internal static IntPtr Of(int game)
+    {
+        var process = (uint)game;
         var found = IntPtr.Zero;
         var name = new StringBuilder(64);
 
@@ -328,9 +343,7 @@ internal static class SplitscreenWindow
 
         if (found == IntPtr.Zero && frame != null) EnumChildWindows(frame.Handle, Check, IntPtr.Zero);
 
-        window = found;
-
-        return window;
+        return found;
     }
 
     [StructLayout(LayoutKind.Sequential)]

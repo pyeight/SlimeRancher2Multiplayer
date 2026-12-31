@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 09f6cd5e0ddd0bec86ba401229347e17  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: df0aa50f5145913bc58612b93f9defb2  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: df0aa50f5145913b6ef16a0caab935a1  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 #pragma warning disable RCS1110 // Declare type inside namespace
@@ -32,8 +32,8 @@ internal static class BuildInfo
     internal const string Author = "Shark (py8)";
     internal static readonly string[] CoAuthors = null;
     internal static readonly string[] Contributors = new[] { "AlchlcSystm, PinkTarr" };
-    internal const string MelonVersion = "1.0.0";
-    internal const string Version = "1.0.0";
+    internal const string MelonVersion = "1.0.1";
+    internal const string Version = "1.0.1";
     internal const string Discord = "https://discord.com/invite/a7wfBw5feU";
     internal const string SourceCode = "https://github.com/pyeight/SlimeRancher2Multiplayer";
     internal const string Nexus = "https://www.nexusmods.com/slimerancher2/mods/118";
@@ -41,4 +41,5 @@ internal static class BuildInfo
     internal const string MinimumStarlightVersion = Starlight.BuildInfo.CodeVersion;
     internal const string MinimumGameVersion = "1.3.0";
     internal const string ExactGameVersion = "1.3.0";
+    internal const string RequiredMelonLoaderVersion = "0.7.5";
 }

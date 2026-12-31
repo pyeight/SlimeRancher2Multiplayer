@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 9216f47012d0bc43085edbd361a2eaac  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 8ab3ceda11eef24aaaa12964afbe306a  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 8ab3ceda11eef24ae40e5970ba3cd4bd  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using HarmonyLib;
@@ -56,8 +56,7 @@ internal static class RefineryUpdate
         var packet = new RefineryUpdatePacket
         {
             ItemCount = (ushort)Math.Clamp(newCount, 0, ushort.MaxValue),
-            ItemID = GameContext.Instance.AutoSaveDirector._saveReferenceTranslation
-                ._identifiableTypeToPersistenceId.GetPersistenceId(type)
+            ItemID = NetworkActorManager.GetPersistentID(type)
         };
 
         Main.SendToAllOrServer(packet);

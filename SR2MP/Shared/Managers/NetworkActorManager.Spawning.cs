@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: b6f23cac8cbe49915eba861fbe1208c2  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: d36d53c040166a54ce81785781cd5087  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: d36d53c040166a540238280d5121dbeb  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppMonomiPark.SlimeRancher.DataModel;
@@ -225,6 +225,8 @@ internal sealed partial class NetworkActorManager
         slime.firstAppearanceSaveSet = data.PrimaryAppearance;
         slime.secondAppearanceSaveSet = data.SecondaryAppearance;
         data.Clocks.Give(model);
+
+        SlimeRadiancy.Apply(slime, (ActorAppearanceType)data.Radiancy);
 
         Record(model, actorId, type);
 

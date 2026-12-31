@@ -18,11 +18,10 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 40fa31d1151c1a077e0f9213ce997ec5  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 7c37e2b751c870b6aca4b9ceac90acbb  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 7c37e2b751c870b6b80216c1806eda98  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using HarmonyLib;
-using SR2MP.Packets.GordoSlime;
 using SR2MP.Shared.Managers;
 
 namespace SR2MP.Patches.GordoSlime;
@@ -32,10 +31,8 @@ internal static class OnGordoSlimeBurst
 {
     public static void Prefix(GordoEat __instance, bool __runOriginal)
     {
-        if (!__runOriginal || HandlingPacket || NetworkGordoSlimeManager.WasPopped(__instance.Id)) return;
+        if (!__runOriginal || HandlingPacket) return;
 
-        NetworkGordoSlimeManager.MarkPopped(__instance.Id);
-
-        Main.SendToAllOrServer(new GordoSlimeBurstPacket { ID = __instance.Id });
+        NetworkGordoSlimeManager.ShareBurst(__instance);
     }
 }

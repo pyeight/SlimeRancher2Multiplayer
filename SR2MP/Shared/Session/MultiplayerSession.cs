@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 1ee1c4922220a37fad28fd05854c99be  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 3ebe422bfb80706bf5a20fe5dd96ca14  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 3ebe422bfb80706bf5b07ad889c9aa67  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections;
@@ -461,7 +461,34 @@ internal static partial class MultiplayerSession
     private static int CurrentWorld => inGame && SceneContext.Instance ? SceneContext.Instance.GetInstanceID() : 0;
 
     /// <summary>
-    /// Does <paramref name="action"/> in a world, this one or the multiplayer save once it's loaded
+    /// Whether a save's name is the one of the multiplayer save
+    /// </summary>
+    internal static bool IsMultiplayerSave(string? name)
+        => name != null && name.EndsWith($"_{SaveSlot + 1}", StringComparison.Ordinal);
+
+    private static bool InMultiplayerSave => inGame && IsMultiplayerSave(autoSaveDirector.CurrentSaveGameName());
+
+    /// <summary>
+    /// Whether hosting has to start a new multiplayer save
+    /// </summary>
+    internal static bool NeedsNewSave
+        => !Main.Server.IsRunning && !Main.Client.IsConnected && InMultiplayerSave && CurrentWorld != freshWorld;
+
+    /// <summary>
+    /// Starts splitscreen in a new multiplayer save
+    /// </summary>
+    internal static void SplitscreenInNewSave()
+    {
+        Clear();
+
+        RunInWorld(() =>
+        {
+            if (LocalPlayers.Start() is { } failure) Fail(failure);
+        });
+    }
+
+    /// <summary>
+    /// Does <paramref name="action"/> in a world, this one or a new multiplayer save once it's loaded
     /// </summary>
     /// <param name="action"> What to do there </param>
     /// <param name="joining"> Whether it joins someone, which leaves the current world first </param>
@@ -488,7 +515,7 @@ internal static partial class MultiplayerSession
             return;
         }
 
-        if (inGame && (!joining || CurrentWorld == freshWorld))
+        if (inGame && (joining ? CurrentWorld == freshWorld : !NeedsNewSave))
         {
             MultiplayerMenu.CloseForSession();
             Invoke(action);
@@ -507,7 +534,7 @@ internal static partial class MultiplayerSession
     private const float LeaveWaitSeconds = 60f;
 
     /// <summary>
-    /// Saves the world you are in and joins the multiplayer save
+    /// Saves the world you are in and opens a new multiplayer save
     /// </summary>
     private static void LeaveWorldFor(Action action)
     {
@@ -520,7 +547,7 @@ internal static partial class MultiplayerSession
         }
 
         WaitingForWorld = true;
-        Status = "Saving your world...";
+        Status = InMultiplayerSave ? "Leaving the multiplayer save..." : "Saving your world...";
         Changed();
 
         MultiplayerMenu.CloseForSession();

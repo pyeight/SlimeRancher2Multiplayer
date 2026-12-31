@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 41b094737bdc17f644e3a40607aafb3b  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: ca68669df6f54bca5f197994accb2ced  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: ca68669df6f54bca66f009abdbcb304f  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Globalization;
@@ -38,8 +38,6 @@ namespace SR2MP;
 
 internal sealed class HostCommand : StarlightCommand
 {
-    private static Server.SR2MPServer? server;
-
     public override string ID => "host";
     public override string Usage => "host <port>";
 
@@ -51,9 +49,20 @@ internal sealed class HostCommand : StarlightCommand
             return false;
         }
         
+        if (!ushort.TryParse(args[0], out var port) || port == 0)
+        {
+            SendError("The port has to be a number from 1 to 65535!");
+            return false;
+        }
+
+        if (Main.Server.IsRunning || Main.Client.IsConnected)
+        {
+            SendError("Leave the world you are in first!");
+            return false;
+        }
+
         MenuEUtil.CloseOpenMenu();
-        server = Main.Server;
-        server.Start(int.Parse(args[0]), true);
+        MultiplayerSession.Host(port);
         SrLogger.LogMessage("Host command executed!");
         return true;
     }

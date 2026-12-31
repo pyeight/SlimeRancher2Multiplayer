@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: a43c2bf973808bedd9fbd147d61e1464  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 1334d283d90bff0ac3c08e7b519f978b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 1334d283d90bff0afa2fc053f420d9f4  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
@@ -82,6 +82,7 @@ internal sealed partial class NetworkActor
         if (plexer == null) return;
 
         vanillaPlexerEnabled = plexer.enabled;
+        plexerPointer = plexer.Pointer;
         hasPlexerGate = true;
     }
 
@@ -99,9 +100,10 @@ internal sealed partial class NetworkActor
             if (plexer.enabled != run)
                 plexer.enabled = run;
 
+            if (LocallyOwned || run) EndShownPose();
+
             if (LocallyOwned)
             {
-                EndShownPose();
                 ApplyReceivedTimers();
                 TakeOverBehaviour();
             }
@@ -254,11 +256,16 @@ internal sealed partial class NetworkActor
 
     private void UpdateSlimeAiOwner()
     {
-        if (!hasPlexerGate || plexer == null || !plexer.enabled) return;
+        if (!hasPlexerGate) return;
 
-        var current = plexer._currBehavior;
-        var index = IndexOf(current);
-        var state = StateOf(current);
+        WatchBehaviour();
+
+        var current = watchedBehaviour;
+        var index = watchedIndex;
+        var state = WatchedStage();
+
+        if (index == sentBehaviour && state == sentState && !HasNewTarget() && UnityEngine.Time.unscaledTime < nextTimerSend) return;
+        if (plexer == null || !plexer.enabled) return;
 
         if (index != sentBehaviour || state != sentState)
         {
@@ -339,6 +346,7 @@ internal sealed partial class NetworkActor
         if ((target.transform.position - transform.position).sqrMagnitude > radius * radius) return;
 
         claimedTarget = target;
+        claimedPointer = target.Pointer;
         claimedTargetAt = UnityEngine.Time.unscaledTime;
 
         NetworkActorManager.ClaimForEffect(target);

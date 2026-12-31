@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 912aa098a56fd7b4aec0bbfdfba5f10c  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 4840ab1dfdb9cbc7d5d1b2e8a449c1d0  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 4840ab1dfdb9cbc73d57f5afeced2a3b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppMonomiPark.SlimeRancher.DataModel;
@@ -86,7 +86,11 @@ internal sealed partial class NetworkActorManager
 
         foreach (var actor in actors)
         {
-            if (ActorIDAlreadyInUse(new ActorId(actor.ActorId))) continue;
+            if (ActorIDAlreadyInUse(new ActorId(actor.ActorId)))
+            {
+                RestoreRadiance(actor);
+                continue;
+            }
 
             try
             {
@@ -103,6 +107,18 @@ internal sealed partial class NetworkActorManager
         }
 
         if (added > 0) SrLogger.LogDebug($"Added {added} actors of this zone from the host");
+    }
+
+    /// <summary>
+    /// Restores a slimes radiance if lost by join
+    /// </summary>
+    private static void RestoreRadiance(InitialActorsPacket.ActorBase actor)
+    {
+        if (actor is not InitialActorsPacket.Slime { Radiancy: not (int)ActorAppearanceType.Default } data) return;
+        if (!GameState.TryGetIdentifiableModel(new ActorId(data.ActorId), out var known)) return;
+        if (known.TryCast<SlimeModel>() is not { IsRadiant: false } slime || GetPersistentID(slime.ident) != data.ActorTypeId) return;
+
+        ApplyRadiancy(slime, (ActorAppearanceType)data.Radiancy);
     }
 
     private static long carried;

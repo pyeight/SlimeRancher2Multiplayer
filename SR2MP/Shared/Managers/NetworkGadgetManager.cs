@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: bc8d7347e34c5fe6c60c35ef2a588b84  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 294fed82e29e12acb41fc422334993c6  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 294fed82e29e12ac49f55495dd6d6600  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections;
@@ -84,9 +84,12 @@ internal static partial class NetworkGadgetManager
         {
             created.eulerRotation = rotation.eulerAngles;
             configure?.Invoke(created);
+            NetworkGordoSnareManager.ApplyWaiting(created);
 
             if (NetworkSceneManager.IsSceneGroupLoaded(scene))
                 gadget = GadgetDirector.InstantiateGadgetFromModel(created);
+            else
+                EnsureStorage(created);
         }
         HandlingPacket = false;
 

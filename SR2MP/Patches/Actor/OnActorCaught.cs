@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: ac9e9e34c21ea2f77f468a34c5f55b39  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: c105db8c8a9c3387de7bb5bf1a1bfd22  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: c105db8c8a9c3387ecdcf6bc56e6c778  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Reflection;
@@ -42,6 +42,7 @@ internal static class OnActorCaught
         typeof(GardenCatcher),
         typeof(PuzzleSlot),
         typeof(GordoEatTrigger),
+        typeof(GordoSnare),
         typeof(ResourceDepositor),
         typeof(DroneFuelDepositor),
         typeof(SlimeballGoalTrigger),

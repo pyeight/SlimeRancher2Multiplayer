@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: bd685d49d70b581f2004889dfdb4d9f1  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: e9579be31ff82e09038e4d847c282daa  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: e9579be31ff82e0906c14e50efeedca5  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Diagnostics;
@@ -304,8 +304,10 @@ internal sealed partial class MultiplayerMenu
             children.Add(CopyButton("CopyDataCode", "Copy", new Vector2(450f, RowY(4)), 200f, () => dataCode, 22f));
         }
 
+#if !NEXUS
         children.AddRange(Switch("Share anonymous player count", RowY(6), UsageCounts.Enabled,
             () => { UsageCounts.Enabled = !UsageCounts.Enabled; Redraw(); }));
+#endif
 
         return Body(children);
     }

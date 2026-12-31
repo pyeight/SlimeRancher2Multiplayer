@@ -18,13 +18,14 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 58648ab9ba317685347c97275137d909  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: ca20fc3fe02bdb3fba1baf26e0d8131c  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: ca20fc3fe02bdb3f04122254de154faa  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Net;
 using SR2MP.Handlers.Internal;
 using SR2MP.Packets.LandPlots;
 using SR2MP.Packets.Utils;
+using SR2MP.Shared.Managers;
 
 namespace SR2MP.Handlers.LandPlots;
 
@@ -33,11 +34,11 @@ internal sealed class AutoFeederDispenseHandler : BasePacketHandler<AutoFeederDi
 {
     protected override bool Handle(AutoFeederDispensePacket packet, IPEndPoint? _)
     {
-        if (!GameState.landPlots.TryGetValue(packet.ID, out var model))
-            return true;
-
-        model.nextFeedingTime = packet.NextFeedingTime;
-        model.remainingFeedOperations = packet.RemainingFeedings;
+        NetworkLandPlotManager.Change(packet.ID, model =>
+        {
+            model.nextFeedingTime = packet.NextFeedingTime;
+            model.remainingFeedOperations = packet.RemainingFeedings;
+        });
 
         return true;
     }

@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: a32909a556aebdad3ebc7ed614197026  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: bb4431f2fd373b222bd20e2d2a6edd86  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: bb4431f2fd373b22b43f2f6463962d61  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using HarmonyLib;
@@ -53,5 +53,23 @@ internal static class OnStabilizeObject
 
         __result = false;
         return false;
+    }
+}
+
+/// <summary>
+/// Makes sure the gate uses up an unstable object only once
+/// </summary>
+[HarmonyPatch(typeof(PrismaStabilizerController), nameof(PrismaStabilizerController.StabilizeObject))]
+internal static class OnObjectStabilized
+{
+    public static Exception? Finalizer(Exception? __exception, GameObject unstableObj)
+    {
+        if (__exception != null) SrLogger.LogWarning($"A prisma gate could not stabilize: {__exception}");
+
+        if (!Main.Server.IsRunning && !Main.Client.IsConnected) return __exception;
+
+        if (unstableObj) Destroyer.DestroyActor(unstableObj, "PrismaStabilizerController.StabilizeObject");
+
+        return null;
     }
 }

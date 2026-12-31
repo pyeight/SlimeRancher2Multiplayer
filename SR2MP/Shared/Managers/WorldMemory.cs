@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 8357c99ff98cec6658f4b3053ad34f21  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 128193e0655fbaf4b9293ec680814bc1  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 128193e0655fbaf41dab9328b17e22cc  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using SR2MP.Components.Drone;
@@ -39,6 +39,7 @@ internal static class WorldMemory
         NetworkAmmoManager.ForgetAll();
         NetworkGadgetManager.ForgetAll();
         NetworkGordoSlimeManager.ForgetAll();
+        NetworkGordoSnareManager.ForgetAll();
         NetworkHydroShowerManager.ForgetAll();
         NetworkLandPlotManager.Forget();
         NetworkTornadoManager.ForgetAll();

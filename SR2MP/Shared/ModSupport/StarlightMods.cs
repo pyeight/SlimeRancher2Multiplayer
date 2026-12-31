@@ -18,12 +18,13 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 405dd2f4415c5de5e020c529c2ed5109  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 4f93ec313662fbf6a6908664ae5776ab  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 4f93ec313662fbf61fc061c88ff69a0e  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using SR2MP.Components.Actor;
 using SR2MP.Net;
 using SR2MP.Packets.Api;
+using SR2MP.Shared.Utils;
 using Starlight.Enums;
 using Starlight.Managers;
 using Starlight.Networking;
@@ -60,6 +61,24 @@ internal sealed class StarlightMods : IRanchingTogether
             .Where(mod => mod.MultiplayerRequirement == MultiplayerRequirement.Stop)
             .Select(mod => mod.Name)
             .ToArray();
+
+    /// <summary>
+    /// The mods that have to be the same for everyone
+    /// </summary>
+    internal static MultiplayerMod[] Compared()
+    {
+        var mods = MultiplayerMods.Local().ToList();
+
+        foreach (var mod in StarlightPackageManager.GetAllInfos())
+        {
+            if (!mod.UsePrism || mod.MultiplayerRequirement != MultiplayerRequirement.ServerAndClient) continue;
+            if (string.IsNullOrEmpty(mod.ID) || mods.Any(known => known.Id == mod.ID)) continue;
+
+            mods.Add(new MultiplayerMod(mod.ID, mod.Name ?? mod.ID, mod.Version ?? "?", StableHash.Of(mod.Version ?? string.Empty), mod.MultiplayerRequirement));
+        }
+
+        return mods.ToArray();
+    }
 
     public MultiplayerLink Link
     {

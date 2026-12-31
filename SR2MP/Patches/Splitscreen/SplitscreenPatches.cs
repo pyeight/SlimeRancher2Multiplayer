@@ -18,14 +18,16 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 284b039642335e7b3893c2c850eb1e66  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 4d7fa365e4b270275dedf13970bbec15  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 4d7fa365e4b2702778085e706c83199b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using HarmonyLib;
 using Il2CppMonomiPark.SlimeRancher.Input;
 using Il2CppMonomiPark.SlimeRancher.Options;
+using Il2CppMonomiPark.SlimeRancher.Audio;
 using SR2MP.Shared.Splitscreen;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 namespace SR2MP.Patches.Splitscreen;
 
@@ -84,10 +86,50 @@ internal static class OnInputDevice
 }
 
 /// <summary>
+/// Only one player's game has the focus, the others would mute themselves
+/// </summary>
+[HarmonyPatch(typeof(AudioSystemMuter), nameof(AudioSystemMuter.ApplyMute))]
+internal static class OnFocusMute
+{
+    public static void Prefix(AudioSystemMuter __instance)
+    {
+        if (LocalPlayers.Hosting || LocalPlayers.IsGuest) __instance._focused = true;
+    }
+}
+
+/// <summary>
+/// Vibrates the gamepad through the host
+/// </summary>
+[HarmonyPatch(typeof(Gamepad), nameof(Gamepad.SetMotorSpeeds))]
+internal static class OnPadShake
+{
+    public static bool Prefix(Gamepad __instance, float lowFrequency, float highFrequency)
+    {
+        if (SplitscreenPad.DeviceId == 0 || __instance.deviceId != SplitscreenPad.DeviceId) return true;
+
+        SplitscreenPad.Shake(lowFrequency, highFrequency);
+
+        return false;
+    }
+}
+
+/// <summary>
+/// Gives every canvas that shows up in a pane enough room
+/// </summary>
+[HarmonyPatch(typeof(CanvasScaler), nameof(CanvasScaler.OnEnable))]
+internal static class OnCanvasScaler
+{
+    public static void Prefix(CanvasScaler __instance)
+    {
+        if (SplitscreenWindow.Holding) SplitscreenScale.Apply(__instance);
+    }
+}
+
+/// <summary>
 /// Prevents the resolution from changing if splitscreen is running
 /// </summary>
 [HarmonyPatch(typeof(OptionsDirector), nameof(OptionsDirector.SetScreenResolution))]
 internal static class OnScreenResolution
 {
-    public static bool Prefix() => !SplitscreenWindow.Holding;
+    public static bool Prefix() => !SplitscreenWindow.Holding && !LocalPlayers.IsVrGuest;
 }

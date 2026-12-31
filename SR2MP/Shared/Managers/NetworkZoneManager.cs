@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 2ff95e61b90a38a5b0c30e23b90c062d  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: ceed43fbc44d822c4b95c2f80db6c293  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: ceed43fbc44d822cb06344f447a92021  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 namespace SR2MP.Shared.Managers;
@@ -94,6 +94,7 @@ internal static class NetworkZoneManager
     internal static void Refresh()
     {
         RefreshCollectors();
+        RefreshFeeders();
 
         Gated.RemoveAll(entry => !entry.Component);
 
@@ -106,8 +107,6 @@ internal static class NetworkZoneManager
         foreach (var (component, vanilla) in Gated)
             component.enabled = run && vanilla;
     }
-
-    private const float CollectorReach = 40f;
 
     private static readonly List<(PlortCollector Collector, bool Vanilla)> Collectors = new();
 
@@ -129,7 +128,7 @@ internal static class NetworkZoneManager
 
         if (collector._joints is { Count: > 0 }) return true;
 
-        return NetworkSceneManager.RunsPlace(collector.transform.position, CollectorReach);
+        return NetworkRanchManager.RunsCell(collector._region);
     }
 
     internal static void RefreshCollectors()
@@ -138,5 +137,40 @@ internal static class NetworkZoneManager
 
         foreach (var (collector, vanilla) in Collectors)
             collector.enabled = vanilla && RunsCollector(collector);
+    }
+
+    private static readonly List<(SlimeFeeder Feeder, bool Vanilla)> Feeders = new();
+
+    internal static void GateFeeder(SlimeFeeder feeder)
+    {
+        Feeders.Add((feeder, feeder.enabled));
+
+        if (!RunsFeeder(feeder))
+            feeder.enabled = false;
+    }
+
+    private static bool RunsFeeder(SlimeFeeder feeder)
+    {
+        if (!Main.Server.IsRunning && !Main.Client.IsConnected) return true;
+        if (rebuilding || AwaitingWorld) return false;
+
+        return feeder._region && !feeder._region.Hibernated && NetworkRanchManager.RunsCell(feeder._region);
+    }
+
+    private static void RefreshFeeders()
+    {
+        Feeders.RemoveAll(entry => !entry.Feeder);
+
+        foreach (var (feeder, vanilla) in Feeders)
+        {
+            var run = vanilla && RunsFeeder(feeder);
+
+            if (run == feeder.enabled) continue;
+
+            if (run && (Main.Server.IsRunning || Main.Client.IsConnected))
+                NetworkRanchManager.SkipMissedFeedings(feeder);
+
+            feeder.enabled = run;
+        }
     }
 }

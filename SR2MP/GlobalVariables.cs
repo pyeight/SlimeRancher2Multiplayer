@@ -18,16 +18,16 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 17e3d1acdd5aa3040145a034ffa525fd  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 5575d45596665a8d37ab8d2ab7516c0e  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 5575d45596665a8ddf312c98a951ba80  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppMonomiPark.SlimeRancher.DataModel;
 using Il2CppMonomiPark.SlimeRancher.UI;
 using Il2CppMonomiPark.SlimeRancher.UI.Map;
 using SR2MP.Components.Player;
+using SR2MP.Packets.Economy;
 using SR2MP.Shared.Managers;
 using SR2MP.Shared.Utils;
-using PriceDictionary = Il2CppSystem.Collections.Generic.Dictionary<Il2Cpp.IdentifiableType, Il2CppMonomiPark.SlimeRancher.Economy.PlortEconomyDirector.CurrValueEntry>;
 
 namespace SR2MP;
 
@@ -104,16 +104,27 @@ public static class GlobalVariables
                 ? Main.Client.PlayerId
                 : string.Empty);
 
-    internal static (float Current, float Previous)[]? CurrentPlortPrices
+    internal static List<MarketPricePacket.Price> CurrentPlortPrices
     {
         get
         {
-            if (!SceneContext.Instance) return null;
+            var prices = new List<MarketPricePacket.Price>();
 
-            var entries = SceneContext.Instance.PlortEconomyDirector._currValueMap._entries;
+            if (!SceneContext.Instance) return prices;
 
-            return Array.ConvertAll<PriceDictionary.Entry, (float Current, float Previous)>(entries,
-                entry => (entry.value?.CurrValue ?? 0f, entry.value?.PrevValue ?? 0f));
+            foreach (var pair in SceneContext.Instance.PlortEconomyDirector._currValueMap)
+            {
+                if (pair.Value == null) continue;
+
+                prices.Add(new MarketPricePacket.Price
+                {
+                    Plort    = NetworkActorManager.GetPersistentID(pair.Key),
+                    Current  = pair.Value.CurrValue,
+                    Previous = pair.Value.PrevValue
+                });
+            }
+
+            return prices;
         }
     }
 

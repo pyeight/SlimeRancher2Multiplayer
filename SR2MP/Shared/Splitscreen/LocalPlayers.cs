@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: c5e594aa254191a109a611ed375bb0f3  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 1833ac4edb572389b6fae4fc74359e68  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 1833ac4edb572389c5ef2ac1d30179ef  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Diagnostics;
@@ -44,6 +44,7 @@ internal static partial class LocalPlayers
     private const string NameArgument = "--sr2mp-local-name";
     private const string MuteArgument = "--sr2mp-local-mute";
     private const string FpsArgument = "--sr2mp-local-fps";
+    private const string FrameArgument = "--sr2mp-local-frame";
 
     private static bool parsed;
     private static int slot = 1;
@@ -53,6 +54,7 @@ internal static partial class LocalPlayers
     private static string name = string.Empty;
     private static bool mute;
     private static int fps;
+    private static long frameHandle;
 
     /// <summary>
     /// Whether this game was started by a host for one of its local players
@@ -65,6 +67,11 @@ internal static partial class LocalPlayers
             return slot > 1;
         }
     }
+
+    /// <summary>
+    /// Whether this game was started for the player in VR
+    /// </summary>
+    internal static bool IsVrGuest => IsGuest && device == SplitscreenVr.Headset;
 
     /// <summary>
     /// Which local player this game is, 1 for the host or anybody playing normally
@@ -128,6 +135,10 @@ internal static partial class LocalPlayers
                     case FpsArgument when int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var read):
                         fps = read;
                         break;
+
+                    case FrameArgument when long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var read):
+                        frameHandle = read;
+                        break;
                 }
             }
 
@@ -159,7 +170,9 @@ internal static partial class LocalPlayers
             if (!fresh) return;
 
             preferences.GetEntry<bool>("voice_enabled").Value = false;
+#if !NEXUS
             preferences.GetEntry<bool>("auto_update").Value = false;
+#endif
             preferences.GetEntry<string>("username").Value = name.Length > 0 ? name : $"Player {Slot}";
             preferences.SaveToFile(false);
         }
@@ -178,8 +191,11 @@ internal static partial class LocalPlayers
 
         SrLogger.LogMessage($"Splitscreen: this is local player {Slot}");
 
-        SplitscreenInput.Apply(device);
-        SplitscreenWindow.Embedded(device == SplitscreenInput.KeyboardAndMouse);
+        SplitscreenInput.Apply(device, hostProcess);
+
+        if (IsVrGuest) SplitscreenVr.HandOver(new IntPtr(frameHandle));
+        else SplitscreenWindow.Embedded(device == SplitscreenInput.KeyboardAndMouse);
+
         SplitscreenWindow.Frames(fps);
 
         if (mute) AudioListener.volume = 0f;

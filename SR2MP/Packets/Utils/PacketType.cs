@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: c4b100ac2102bb390b68d91701731812  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 6ccace5b90a2e1e177d886bd30851c03  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 6ccace5b90a2e1e184ae17a9f1c2e6bc  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 namespace SR2MP.Packets.Utils;
@@ -118,6 +118,7 @@ internal enum PacketType : byte
     GordoSlimeSeen,
     GordoSlimeReward,
     InitialGordoSlimes,
+    GordoSnares,
 
     RadiantLost,
     RadiantReturned,

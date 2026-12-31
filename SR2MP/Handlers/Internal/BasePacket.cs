@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: a519184bc4a74cbc4b8ae6a795dcfec1  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: effb0873c4574563b2bf5ead1afd56f4  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: effb0873c4574563e727baec75e198d1  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Net;
@@ -45,6 +45,7 @@ internal static class WorldlessPackets
         PacketType.BroadcastPlayerLeave,
         PacketType.ModSync,
         PacketType.ModSyncAck,
+        PacketType.ActorTypeRegistry,
         PacketType.PlayerIndex,
         PacketType.PlayerOutfit,
 

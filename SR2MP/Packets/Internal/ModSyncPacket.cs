@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 9c02883c47dc1efc59117cdeb6b42c98  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: d6e4d594bc1024789ec9293e62841991  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: d6e4d594bc102478e1f7a7dfb7c4e84b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using SR2MP.Packets.Utils;
@@ -35,6 +35,8 @@ internal sealed class ModSyncPacket : IPacket
 
     public MultiplayerMod[] Synced = Array.Empty<MultiplayerMod>();
 
+    public uint TypesHash;
+
     public PacketType Type => PacketType.ModSyncAck;
     public PacketReliability Reliability => PacketReliability.Reliable;
     public NetworkChannel Channel => NetworkChannel.Important;
@@ -44,6 +46,7 @@ internal sealed class ModSyncPacket : IPacket
         writer.WriteStringWithoutSize(PlayerId);
         writer.WriteDictionary(Mods, PacketWriterDels.UInt, PacketWriterDels.NetObject<ModData>.Writer);
         writer.WriteArray(Synced, WriteSynced);
+        writer.WriteUInt(TypesHash);
     }
 
     public void Deserialise(PacketReader reader)
@@ -51,6 +54,7 @@ internal sealed class ModSyncPacket : IPacket
         PlayerId = reader.ReadPooledStringOfSize(16)!;
         Mods = reader.ReadDictionary(PacketReaderDels.UInt, PacketReaderDels.NetObject<ModData>.Reader)!;
         Synced = reader.ReadArray(ReadSynced) ?? Array.Empty<MultiplayerMod>();
+        TypesHash = reader.ReadUInt();
     }
 
     private static void WriteSynced(PacketWriter writer, MultiplayerMod mod)

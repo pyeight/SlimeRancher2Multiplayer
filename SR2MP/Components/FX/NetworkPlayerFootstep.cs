@@ -18,10 +18,11 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 8d7e52271de626a4478732568b82e516  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 585aa60045d38fe92d20cbc4c652c956  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 585aa60045d38fe9cc0ecf798c115672  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using JetBrains.Annotations;
+using SR2MP.Components.Player;
 using Starlight.Storage;
 
 namespace SR2MP.Components.FX;
@@ -39,12 +40,12 @@ internal sealed class NetworkPlayerFootstep : MonoBehaviour
     private bool playerGrounded;
     private bool playerInWater;
 
-    private const float GroundCheckDistance = 0.15f;
-    private const int GroundedLayer = -1728543467;
+    private NetworkPlayer player;
 
     [UsedImplicitly]
     public void Awake()
     {
+        player = GetComponent<NetworkPlayer>();
         SpawnAtTransform = transform.GetChild(2);
         FootstepFX = FXManager.FootstepFX;
 
@@ -84,12 +85,9 @@ internal sealed class NetworkPlayerFootstep : MonoBehaviour
             footstepParticles.Play(true);
     }
 
-    private bool CheckGrounded(int layer)
-        => Physics.Raycast(transform.position, Vector3.down, GroundCheckDistance, layer);
-
     public void Update()
     {
-        var isGrounded = CheckGrounded(GroundedLayer);
+        var isGrounded = player.IsGrounded;
 
         if (isGrounded == playerGrounded)
             return;

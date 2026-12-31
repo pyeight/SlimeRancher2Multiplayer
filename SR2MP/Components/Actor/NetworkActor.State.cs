@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 7867ead5b00ca9a941963f269bc2cb8f  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: f73853d9fd66b50bc2c53e97595ff368  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: f73853d9fd66b50bc85262e81cc64d47  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
@@ -101,7 +101,7 @@ internal sealed partial class NetworkActor
     [HideFromIl2Cpp]
     internal void ShowMood(SlimeMood mood)
     {
-        ShowPose(mood);
+        if (Main.SlimeAiGate) ShowPose(mood);
 
         var before = CurrentMood();
 

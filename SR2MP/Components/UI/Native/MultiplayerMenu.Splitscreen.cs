@@ -18,11 +18,12 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 4a17416e52f2fd27424f754aa7c189d2  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: bfc21e96e3f27704c3dc246adcc48cf8  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: bfc21e96e3f27704f92414caa62457a7  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
 using Il2CppTMPro;
+using SR2MP.Shared.Session;
 using SR2MP.Shared.Splitscreen;
 using Starlight.Enums;
 using Starlight.UI;
@@ -183,8 +184,9 @@ internal sealed partial class MultiplayerMenu
     [HideFromIl2Cpp]
     private List<UIBlueprint> LayoutCell(float x, float y)
     {
-        var shown = LocalPlayers.Count switch
+        var shown = LocalPlayers.OnMonitor switch
         {
+            1 => "Full screen",
             2 => LocalPlayers.SideBySide ? "Side by side" : "Stacked",
             3 => "One on top",
             _ => "Quarters"
@@ -194,7 +196,7 @@ internal sealed partial class MultiplayerMenu
         {
             LocalPlayers.SideBySide = !LocalPlayers.SideBySide;
             Redraw();
-        }, LocalPlayers.Count == 2);
+        }, LocalPlayers.OnMonitor == 2);
     }
 
     [HideFromIl2Cpp]
@@ -218,6 +220,14 @@ internal sealed partial class MultiplayerMenu
 
     private void StartSplitscreen()
     {
+        if (MultiplayerSession.NeedsNewSave)
+        {
+            localIn = null;
+
+            MultiplayerSession.SplitscreenInNewSave();
+            return;
+        }
+
         var failure = LocalPlayers.Start();
 
         if (failure != null)
@@ -240,7 +250,7 @@ internal sealed partial class MultiplayerMenu
     {
         var children = new List<UIBlueprint>
         {
-            Note($"Playing splitscreen with {LocalPlayers.Count} players - player 1 has {SplitscreenInput.NameOf(LocalPlayers.Devices[0]).ToLowerInvariant()}",
+            Note($"Playing splitscreen with {LocalPlayers.Count} players - player 1 has: {SplitscreenInput.NameOf(LocalPlayers.Devices[0])}",
                 RowY(first), 22f)
         };
 
