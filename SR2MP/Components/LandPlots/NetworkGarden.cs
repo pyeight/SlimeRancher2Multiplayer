@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: f8a02d836dc6fe42ceaf0a3a598c2054  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 857615cf23f08767f8fdba5fe0c2f8ad  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 857615cf23f08767c02eeef8bbb2f5e8  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime.Attributes;
@@ -35,13 +35,16 @@ namespace SR2MP.Components.LandPlots;
 internal sealed class NetworkGarden : MonoBehaviour
 {
     private SpawnResource? garden;
-    private RegionMember regionMember;
+    private Region? cell;
+    private Region.OnHibernationStateChangedDelegate? cellListener;
 
     private bool registered;
     private int registerAttempts;
     private bool claimOnReady;
     private bool locallyOwned;
     private bool vanillaAllowSpawningInFastForwarding;
+
+    private bool inPlot;
 
     private double cachedNextSpawnTime;
     private float cachedStoredWater;
@@ -99,6 +102,9 @@ internal sealed class NetworkGarden : MonoBehaviour
         if (garden == null)
             return;
 
+        if (locallyOwned && !garden.enabled)
+            garden._spawnQueue = new();
+
         garden.enabled = locallyOwned;
         garden._allowSpawningInFastForwarding = locallyOwned;
     }
@@ -107,18 +113,64 @@ internal sealed class NetworkGarden : MonoBehaviour
     public void Awake()
     {
         garden = GetComponent<SpawnResource>();
-        regionMember = GetComponentInParent<RegionMember>(true) ?? GetComponentInChildren<RegionMember>(true);
 
         if (garden != null)
             vanillaAllowSpawningInFastForwarding = garden._allowSpawningInFastForwarding;
 
-        IsHibernated = false;
+        inPlot = GetComponentInParent<LandPlotLocation>(true) != null;
 
-        LocallyOwned = Main.Server.IsRunning;
+        FollowCell();
+        IsHibernated = CellAsleep;
+
+        LocallyOwned = Main.Server.IsRunning && !IsHibernated;
     }
 
-    public void Start()
-        => SetupHibernationEvent();
+    [UsedImplicitly]
+    public void OnEnable() => SetAsleep(CellAsleep);
+
+    [UsedImplicitly]
+    public void OnDisable()
+    {
+        if ((Main.Server.IsRunning || Main.Client.IsConnected) && IsBeingReplaced()) return;
+
+        SetAsleep(true);
+    }
+
+    private bool CellAsleep => cell && cell!.Hibernated;
+
+    /// <summary>
+    /// Listens for the cell "falling asleep and waking up"
+    /// </summary>
+    private void FollowCell()
+    {
+        cell = garden?._region;
+
+        if (!cell) return;
+
+        cellListener = new Action<bool>(SetAsleep);
+        cell!.add_OnBeforeHibernationStateChanged(cellListener);
+    }
+
+    /// <summary>
+    /// Lets go of what grows here while its cell sleeps or the zone is left, so whoever is there can take it
+    /// </summary>
+    [HideFromIl2Cpp]
+    private void SetAsleep(bool asleep)
+    {
+        if (IsHibernated == asleep) return;
+
+        if ((!Main.Server.IsRunning && !Main.Client.IsConnected) || !NetworkGardenManager.IsListed(this))
+        {
+            IsHibernated = asleep;
+            return;
+        }
+
+        OnHibernationChanged(asleep);
+    }
+
+    private bool IsBeingReplaced()
+        => inPlot && !SystemContext.Instance.SceneLoader.IsSceneLoadInProgress
+                  && transform.parent && transform.parent.gameObject.activeInHierarchy;
 
     public void Update()
     {
@@ -193,6 +245,9 @@ internal sealed class NetworkGarden : MonoBehaviour
     {
         LocallyOwned = ownerId == LocalID && !IsHibernated;
 
+        if (ownerId == LocalID && IsHibernated)
+            NetworkGardenManager.BroadcastRelease(Id!);
+
         SrLogger.LogGarden($"Garden '{Id}' owner set to '{ownerId}' (locallyOwned={LocallyOwned})");
     }
 
@@ -231,34 +286,7 @@ internal sealed class NetworkGarden : MonoBehaviour
         }
     }
 
-    private void SetupHibernationEvent()
-    {
-        if (regionMember == null)
-        {
-            if (GardenLogging)
-                SrLogger.LogWarning($"Garden '{Id}' has no RegionMember");
-            return;
-        }
-
-        try
-        {
-            regionMember.add_BeforeHibernationChanged(
-                Il2CppSystem.Delegate.CreateDelegate(
-                    Il2CppSystem.Type.GetType("MonomiPark.SlimeRancher.Regions.RegionMember")
-                        .GetEvent("BeforeHibernationChanged").EventHandlerType,
-                    Cast<Il2CppSystem.Object>(),
-                    nameof(OnHibernationChanged),
-                    true
-                ).Cast<RegionMember.OnHibernationChange>()
-            );
-        }
-        catch (Exception ex)
-        {
-            SrLogger.LogWarning($"NetworkGarden: Failed to add hibernation event: {ex.Message}");
-        }
-    }
-
-    public void OnHibernationChanged(bool hibernating)
+    private void OnHibernationChanged(bool hibernating)
     {
         IsHibernated = hibernating;
         SrLogger.LogGarden($"Garden '{Id}' hibernation changed: hibernating={hibernating}, locallyOwned={LocallyOwned}");
@@ -356,5 +384,10 @@ internal sealed class NetworkGarden : MonoBehaviour
 
     [UsedImplicitly]
     public void OnDestroy()
-        => NetworkGardenManager.Unregister(this);
+    {
+        if (cell && cellListener != null)
+            cell!.remove_OnBeforeHibernationStateChanged(cellListener);
+
+        NetworkGardenManager.Unregister(this);
+    }
 }

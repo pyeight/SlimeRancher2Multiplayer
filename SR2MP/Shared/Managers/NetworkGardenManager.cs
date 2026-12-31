@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 8023cb56a05fb32c4060cf698eee5c05  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 1bd6e7b0d8e4b6a3f50a271780da399f  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 1bd6e7b0d8e4b6a3c8d0d63d42cdcb35  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppMonomiPark.SlimeRancher.DataModel;
@@ -141,6 +141,12 @@ internal static class NetworkGardenManager
             garden.TakeOwnership();
         }
     }
+
+    /// <summary>
+    /// Whether this is the spawner its id stands for, and not one that was replaced
+    /// </summary>
+    internal static bool IsListed(NetworkGarden garden)
+        => garden.Id != null && Gardens.TryGetValue(garden.Id, out var listed) && listed == garden;
 
     internal static void Unregister(NetworkGarden garden)
     {
@@ -313,10 +319,12 @@ internal static class NetworkGardenManager
 
             Gardens.TryGetValue(gardenId, out var garden);
 
-            var newOwner = LocalID;
+            var newOwner = string.Empty;
 
-            if (garden)
+            if (garden && !garden!.IsHibernated)
             {
+                newOwner = LocalID;
+
                 var position = garden!.transform.position;
                 var bestDistance = float.MaxValue;
 
