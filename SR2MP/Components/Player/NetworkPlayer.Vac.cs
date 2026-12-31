@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 1578c5d4d370adac094c0ef1de8d5f9c  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 4fe0af83261c1ad5be561363ad76352e  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 4fe0af83261c1ad5e3e398c959c1c52f  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppInterop.Runtime;
@@ -67,6 +67,7 @@ internal partial class NetworkPlayer
     private Transform? vacTrail;
     private Transform? vacTrailVisual;
     private int trailAttempts;
+    private bool trailOff;
 
     internal static readonly HashSet<int> RemoteTrailColliders = new();
 
@@ -94,7 +95,13 @@ internal partial class NetworkPlayer
 
         if (visual == null) return;
 
-        if (visual.gameObject.activeSelf != vaccing)
+        var shown = visual.gameObject.activeSelf;
+
+        if (!vaccing && !shown && trailOff) return;
+
+        trailOff = !vaccing;
+
+        if (shown != vaccing)
             visual.gameObject.SetActive(vaccing);
 
         ApplyTrailShaderState(vaccing);

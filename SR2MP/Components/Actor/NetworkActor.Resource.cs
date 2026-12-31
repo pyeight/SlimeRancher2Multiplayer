@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: c1c40976e2b550ca9924b4b1b655765f  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 6abe17e21f73f24f63b91092589964ed  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 6abe17e21f73f24f3ed39bce5d73a460  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections;
@@ -39,9 +39,11 @@ internal sealed partial class NetworkActor
     private float nextHang;
     private float shakenAt = -100f;
     private bool finishGrowing;
+    private float nextScaleCheck;
 
     private const float HangRetrySeconds = 1f;
     private const float ReleaseCueSeconds = 2f;
+    private const float ScaleCheckSeconds = 0.25f;
     private const float JointReach = 0.1f;
     private const float TreeReach = 10f;
 
@@ -74,7 +76,9 @@ internal sealed partial class NetworkActor
 
     private void UpdateResourceState()
     {
-        if (!isResource || cycle == null || cycle._model == null)
+        if (!isResource || (LocallyOwned && UnityEngine.Time.unscaledTime < nextScaleCheck)) return;
+
+        if (cycle == null || cycle._model == null)
             return;
 
         var state = cycle._model.state;
@@ -83,6 +87,8 @@ internal sealed partial class NetworkActor
         {
             if (state is ResourceCycle.State.UNRIPE or ResourceCycle.State.EDIBLE || (finishGrowing && state == ResourceCycle.State.RIPE))
                 RescaleResource();
+            else
+                nextScaleCheck = UnityEngine.Time.unscaledTime + ScaleCheckSeconds;
 
             return;
         }
@@ -205,6 +211,7 @@ internal sealed partial class NetworkActor
 
         HangOnTree();
         finishGrowing = true;
+        nextScaleCheck = 0f;
 
         SetResourceState(cycle!._model.state, cycle._model.progressTime, force: true);
     }
@@ -292,6 +299,7 @@ internal sealed partial class NetworkActor
         if (Mathf.Abs(ratio - target) <= ScaleTolerance)
         {
             finishGrowing = false;
+            nextScaleCheck = UnityEngine.Time.unscaledTime + ScaleCheckSeconds;
             return;
         }
 
