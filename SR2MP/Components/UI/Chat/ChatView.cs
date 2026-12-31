@@ -18,10 +18,11 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: da7c7109ab1085551258769066950810  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 2633bc328724acc2cf622a9c317a23fc  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 2633bc328724acc29156f7ece0f18d67  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using Il2CppTMPro;
+using SR2MP.Shared.Splitscreen;
 using Starlight.UI;
 using UnityEngine.UI;
 
@@ -33,6 +34,7 @@ namespace SR2MP.Components.UI.Chat;
 internal sealed partial class ChatView
 {
     private const float SmallestScale = 0.85f;
+    private const float SmallestInPane = 0.65f;
 
     // The health and energy bars end 177 above the bottom edge on the HUD's own canvas
     private const float AboveBars = 195f;
@@ -96,9 +98,9 @@ internal sealed partial class ChatView
         Hide();
     }
 
-    internal static float Scale => Mathf.Clamp(Screen.height / 1080f, SmallestScale, 2f);
+    internal static float Scale => Mathf.Clamp(SplitscreenScale.Overlay, SplitscreenWindow.Holding ? SmallestInPane : SmallestScale, 2f);
 
-    private static float HudScale => Mathf.Pow(Screen.width / 1920f, 1f / 3f) * Mathf.Pow(Screen.height / 1080f, 2f / 3f);
+    private static float HudScale => SplitscreenScale.Hud;
 
     private static float Bottom => AboveBars * HudScale / Scale;
 

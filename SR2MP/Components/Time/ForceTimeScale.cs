@@ -18,9 +18,10 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 04edba45b0f5e71f2b69ba840668554b  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: d805c73bcf9e46e6a289573147b1cbd9  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: d805c73bcf9e46e6cb8f63679b140c77  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
+using SR2MP.Shared.Splitscreen;
 using Starlight.Storage;
 
 namespace SR2MP.Components.Time;
@@ -43,7 +44,12 @@ internal sealed class ForceTimeScale : MonoBehaviour
 
         var input = GameContext.Instance.InputDirector;
 
-        if (input._paused.Map.enabled)
+        if (SplitscreenInput.NoMouse)
+        {
+            Cursor.visible = false;
+            Cursor.lockState = CursorLockMode.None;
+        }
+        else if (input._paused.Map.enabled)
         {
             Cursor.visible = !input.UsingGamepad();
             Cursor.lockState = CursorLockMode.None;

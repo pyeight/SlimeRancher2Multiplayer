@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: c7f2066d197e7fc0051d4a06f217049e  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 49e0b9a3f3c3ca4d795f579d8ede362b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 49e0b9a3f3c3ca4d02fe77043d320fd4  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Security.Cryptography;
@@ -38,19 +38,36 @@ internal static class SplitscreenInput
     private static string assigned = string.Empty;
     private static HashSet<string> assignedKeys = new();
 
+    private const string Slot = "xinput-";
+
     private const float TwinWindow = 0.08f;
     private const int TwinProof = 2;
+    private const int StrayProof = 2;
 
     private static readonly Dictionary<string, string> twinOf = new();
     private static readonly Dictionary<(string, string), int> coincidences = new();
     private static readonly Dictionary<string, (float At, int Button)> lastPress = new();
     private static readonly Dictionary<string, float> waiting = new();
     private static readonly HashSet<string> proven = new();
+    private static readonly Dictionary<string, int> strays = new();
+    private static readonly int[] slotRead = new int[PadSlots.Count];
+    private static readonly ushort[] slotHeld = new ushort[PadSlots.Count];
     private static Il2CppSystem.Action? learnListener;
 
     internal static event Action? Learned;
     private static bool applied;
     private static bool hadKeyboard;
+
+    private const float HearSeconds = 0.5f;
+
+    private static ushort[] hears = [];
+    private static bool heard;
+    private static float nextHear;
+
+    /// <summary>
+    /// Whether this game leaves the mouse to somebody else
+    /// </summary>
+    internal static bool NoMouse => applied && assigned != KeyboardAndMouse;
 
     private static Il2CppSystem.Action<InputDevice, InputDeviceChange>? deviceListener;
     private static Il2CppSystem.Action? updateListener;
@@ -63,28 +80,20 @@ internal static class SplitscreenInput
     {
         var found = new List<(string Key, string Name)>();
         var physical = new HashSet<string>();
-        var seen = new Dictionary<string, int>();
-        var hasPad = false;
+        var present = Present();
+        var pads = present.Where(entry => entry.Pad).Select(entry => Root(entry.Key)).Distinct().ToList();
 
-        foreach (var device in InputSystem.devices)
+        foreach (var (key, shown, pad) in present)
         {
-            if (!IsController(device)) continue;
+            var root = Root(key);
 
-            var root = Root(KeyOf(device, seen));
+            if (pad && pads.Count > 1 && !proven.Contains(root)) continue;
 
-            if (device.TryCast<Gamepad>() != null)
-            {
-                if (hasPad && !proven.Contains(root) && found.All(entry => entry.Key != root)) continue;
-
-                hasPad = true;
-            }
-
-            var name = string.IsNullOrWhiteSpace(device.displayName) ? "Controller" : device.displayName;
-            var virtualPad = device.description.interfaceName == "XInput";
+            var virtualPad = key.StartsWith(Slot, StringComparison.Ordinal);
             var at = found.FindIndex(entry => entry.Key == root);
 
-            if (at < 0) found.Add((root, name));
-            else if (!virtualPad && !physical.Contains(root)) found[at] = (root, name);
+            if (at < 0) found.Add((root, shown));
+            else if (!virtualPad && !physical.Contains(root)) found[at] = (root, shown);
 
             if (!virtualPad) physical.Add(root);
         }
@@ -97,6 +106,36 @@ internal static class SplitscreenInput
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Everything that is plugged in, copies included
+    /// </summary>
+    private static List<(string Key, string Name, bool Pad)> Present()
+    {
+        var present = new List<(string Key, string Name, bool Pad)>();
+        var seen = new Dictionary<string, int>();
+        var slots = PadSlots.Own();
+
+        for (var slot = 0; slot < PadSlots.Count; slot++)
+        {
+            if (slots != null && slots.Connected(slot)) present.Add(($"{Slot}{slot}", "Xbox Controller", true));
+        }
+
+        var read = present.Count > 0;
+
+        foreach (var device in InputSystem.devices)
+        {
+            if (!IsController(device)) continue;
+
+            var key = KeyOf(device, seen);
+
+            if (read && IsXInput(device)) continue;
+
+            present.Add((key, string.IsNullOrWhiteSpace(device.displayName) ? "Controller" : device.displayName, device.TryCast<Gamepad>() != null));
+        }
+
+        return present;
     }
 
     /// <summary>
@@ -114,7 +153,7 @@ internal static class SplitscreenInput
     /// </summary>
     internal static string Group(string key)
     {
-        if (key == KeyboardAndMouse || key.Length == 0) return key;
+        if (key is KeyboardAndMouse or SplitscreenVr.Headset || key.Length == 0) return key;
 
         var root = Root(key);
         var keys = twinOf.Keys.Where(other => Root(other) == root).Append(root).Distinct();
@@ -129,31 +168,21 @@ internal static class SplitscreenInput
     {
         if (learnListener != null) return;
 
+        PadSlots.Own();
+
         learnListener = DelegateSupport.ConvertDelegate<Il2CppSystem.Action>(new Action(Learn));
         InputSystem.add_onAfterUpdate(learnListener);
     }
 
     private static void Learn()
     {
-        var pads = Gamepad.all;
+        if (applied) return;
 
-        if (pads.Count < 2) return;
-
-        Dictionary<int, string>? keys = null;
         var now = Time.realtimeSinceStartup;
         var learned = false;
 
-        for (var i = 0; i < pads.Count; i++)
+        foreach (var (key, button) in Presses())
         {
-            var pad = pads[i];
-            var button = PressedButton(pad);
-
-            if (button < 0) continue;
-
-            keys ??= KeysById();
-
-            if (!keys.TryGetValue(pad.deviceId, out var key)) continue;
-
             var together = false;
 
             foreach (var (other, press) in lastPress)
@@ -161,7 +190,10 @@ internal static class SplitscreenInput
                 if (other == key || press.Button != button || now - press.At > TwinWindow) continue;
 
                 together = true;
+
                 waiting.Remove(other);
+                strays.Remove(other);
+                strays.Remove(key);
 
                 if (Root(other) == Root(key)) continue;
 
@@ -189,10 +221,88 @@ internal static class SplitscreenInput
 
             waiting.Remove(key);
             learned |= proven.Add(Root(key));
+            learned |= Stray(key);
         }
 
         if (learned) Learned?.Invoke();
     }
+
+    private static bool Stray(string key)
+    {
+        var root = Root(key);
+        var group = twinOf.Keys.Where(other => Root(other) == root).Append(root).Distinct().ToList();
+
+        if (group.Count < 2) return false;
+
+        strays.TryGetValue(key, out var count);
+        strays[key] = ++count;
+
+        if (count < StrayProof) return false;
+
+        strays.Remove(key);
+
+        foreach (var pair in coincidences.Keys.Where(pair => pair.Item1 == key || pair.Item2 == key).ToArray())
+            coincidences.Remove(pair);
+
+        foreach (var other in group) twinOf.Remove(other);
+
+        var rest = group.Where(other => other != key).ToList();
+
+        foreach (var other in rest.Skip(1)) twinOf[other] = rest[0];
+
+        proven.Add(key);
+        proven.Add(rest[0]);
+
+        return true;
+    }
+
+    /// <summary>
+    /// The buttons that just went down, on every pad
+    /// </summary>
+    private static List<(string Key, int Button)> Presses()
+    {
+        var presses = new List<(string Key, int Button)>();
+        var slots = PadSlots.Own();
+        var read = false;
+
+        for (var slot = 0; slot < PadSlots.Count && slots != null; slot++)
+        {
+            read |= slots.Connected(slot);
+
+            while (slots.Next(slot, ref slotRead[slot], out var state, out _))
+            {
+                var button = ButtonOf(state.Buttons & ~slotHeld[slot]);
+
+                slotHeld[slot] = state.Buttons;
+
+                if (button >= 0) presses.Add(($"{Slot}{slot}", button));
+            }
+        }
+
+        Dictionary<int, string>? keys = null;
+
+        foreach (var pad in Gamepad.all.ToArray())
+        {
+            if (read && IsXInput(pad)) continue;
+
+            var button = PressedButton(pad);
+
+            if (button < 0) continue;
+
+            keys ??= KeysById();
+
+            if (keys.TryGetValue(pad.deviceId, out var key)) presses.Add((key, button));
+        }
+
+        return presses;
+    }
+
+    private static readonly int[] SlotButtons = [0x1000, 0x2000, 0x4000, 0x8000, 0x0010, 0x0100, 0x0200, 0x0001, 0x0002];
+
+    /// <summary>
+    /// The same numbers as <see cref="PressedButton"/>, from what XInput calls them
+    /// </summary>
+    private static int ButtonOf(int pressed) => Array.FindIndex(SlotButtons, button => (pressed & button) != 0);
 
     private static int PressedButton(Gamepad pad)
     {
@@ -229,6 +339,8 @@ internal static class SplitscreenInput
     {
         if (key == KeyboardAndMouse) return "Keyboard & mouse";
 
+        if (key == SplitscreenVr.Headset) return "VR headset";
+
         if (key.Length == 0) return "Not picked";
 
         foreach (var (controller, name) in Controllers())
@@ -242,7 +354,9 @@ internal static class SplitscreenInput
     /// <summary>
     /// Keeps the per-player-devices on the game they should be on
     /// </summary>
-    internal static void Apply(string key)
+    /// <param name="key"> What this game is played with </param>
+    /// <param name="host"> The process reading the pads, 0 for this one </param>
+    internal static void Apply(string key, int host = 0)
     {
         assigned = key;
 
@@ -259,6 +373,17 @@ internal static class SplitscreenInput
 
             settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
 
+            var slots = assignedKeys.Where(part => part.StartsWith(Slot, StringComparison.Ordinal))
+                .Select(part => int.TryParse(part.AsSpan(Slot.Length), out var slot) ? slot : -1)
+                .Where(slot => slot is >= 0 and < PadSlots.Count)
+                .ToArray();
+
+            if (slots.Length > 0 && SplitscreenPad.Plug(slots, host)) SrLogger.LogMessage($"Splitscreen: playing with {key}");
+
+            hears = host == 0 || slots.Length > 0 || key == SplitscreenVr.Headset
+                ? []
+                : key == KeyboardAndMouse ? [RawInput.Keyboard] : [RawInput.Joystick, RawInput.Gamepad];
+
             Filter();
             Watch();
 
@@ -272,6 +397,19 @@ internal static class SplitscreenInput
         catch (Exception ex)
         {
             SrLogger.LogError($"Splitscreen: controllers could not be split: {ex}");
+        }
+    }
+
+    /// <summary>
+    /// Stops the vibration of a pad nobody plays with anymore
+    /// </summary>
+    internal static void Quiet(string key)
+    {
+        var slots = PadSlots.Own();
+
+        for (var slot = 0; slot < PadSlots.Count && slots != null; slot++)
+        {
+            if (Root($"{Slot}{slot}") == Root(key)) slots.Shake(slot, 0f, 0f);
         }
     }
 
@@ -293,6 +431,8 @@ internal static class SplitscreenInput
 
             deviceListener = null;
             updateListener = null;
+
+            SplitscreenPad.Unplug();
 
             InputSystem.settings.backgroundBehavior = savedBehaviour;
 
@@ -323,7 +463,13 @@ internal static class SplitscreenInput
 
     private static void OnBeforeUpdate()
     {
-        if (!applied || assigned != KeyboardAndMouse) return;
+        if (!applied) return;
+
+        SplitscreenPad.Pump();
+
+        Hear();
+
+        if (assigned != KeyboardAndMouse) return;
 
         var has = SplitscreenFrame.HasKeyboard();
 
@@ -332,6 +478,25 @@ internal static class SplitscreenInput
         hadKeyboard = has;
 
         FreeStuck();
+    }
+
+    /// <summary>
+    /// The host's game is the one with focus
+    /// </summary>
+    private static void Hear()
+    {
+        if (hears.Length == 0) return;
+
+        var window = SplitscreenWindow.Own();
+        var now = Time.realtimeSinceStartup;
+        var wanted = assigned != KeyboardAndMouse || RawInput.InFront(window);
+
+        if (wanted == heard && now < nextHear) return;
+
+        heard = wanted;
+        nextHear = now + HearSeconds;
+
+        RawInput.Listen(wanted, window, hears);
     }
 
     private const float StuckSeconds = 0.15f;
@@ -420,6 +585,8 @@ internal static class SplitscreenInput
 
     private static void Filter()
     {
+        if (SplitscreenPad.Plugging) return;
+
         var seen = new Dictionary<string, int>();
 
         foreach (var device in InputSystem.devices)
@@ -433,17 +600,30 @@ internal static class SplitscreenInput
 
     private static bool Mine(InputDevice device, Dictionary<string, int> seen)
     {
-        if (IsController(device)) return assignedKeys.Contains(KeyOf(device, seen));
+        if (device.deviceId == SplitscreenPad.DeviceId) return true;
+
+        if (IsController(device)) return assignedKeys.Contains(KeyOf(device, seen)) && SplitscreenPad.DeviceId == 0;
 
         var pointerOrKeys = device.TryCast<Keyboard>() != null || device.TryCast<Pointer>() != null;
 
         return !pointerOrKeys || assigned == KeyboardAndMouse;
     }
 
-    private static bool IsController(InputDevice device) => device.TryCast<Gamepad>() != null || device.TryCast<Joystick>() != null;
+    private static bool IsController(InputDevice device)
+        => device.deviceId != SplitscreenPad.DeviceId && (device.TryCast<Gamepad>() != null || device.TryCast<Joystick>() != null);
+
+    private static bool IsXInput(InputDevice device) => device.description.interfaceName == "XInput";
 
     private static string KeyOf(InputDevice device, Dictionary<string, int> seen)
     {
+        if (IsXInput(device))
+        {
+            seen.TryGetValue(Slot, out var slot);
+            seen[Slot] = slot + 1;
+
+            return $"{Slot}{slot}";
+        }
+
         var description = device.description;
         var text = $"{description.interfaceName}|{description.manufacturer}|{description.product}|{description.serial}|{description.capabilities}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..12].ToLowerInvariant();

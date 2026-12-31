@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 296ef0234a4b365824bf06805965b3ee  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 94f9654cf2c5a075ebd4f332a8d73500  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 94f9654cf2c5a075b6573a02496e22d3  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Diagnostics;
@@ -60,6 +60,11 @@ internal sealed class LocalPlayer
             }
         }
     }
+
+    /// <summary>
+    /// Whether they play in the headset, outside of the frame
+    /// </summary>
+    internal bool InVr => Device == SplitscreenVr.Headset;
 
     internal bool Joined => PlayerId.Length > 0 && PlayerIndex.SlotOf(PlayerId) != null;
 }
@@ -109,6 +114,11 @@ internal static partial class LocalPlayers
 
     internal static IReadOnlyList<LocalPlayer> Players => players;
 
+    /// <summary>
+    /// How many players share the monitor
+    /// </summary>
+    internal static int OnMonitor => Count - Devices.Take(Count).Count(device => device == SplitscreenVr.Headset);
+
     internal static event Action? Changed;
 
     /// <summary>
@@ -121,11 +131,14 @@ internal static partial class LocalPlayers
         for (var i = 0; i < Devices.Length; i++)
             if (Devices[i].Length > 0) Devices[i] = SplitscreenInput.Root(Devices[i]);
 
+        if (SplitscreenVr.Running) Devices[0] = SplitscreenVr.Headset;
+        else if (Devices[0] == SplitscreenVr.Headset) Devices[0] = string.Empty;
+
         for (var i = 0; i < Count; i++)
         {
             if (Devices[i].Length > 0 && options.Contains(Devices[i]) && Array.IndexOf(Devices, Devices[i]) == i) continue;
 
-            Devices[i] = options.FirstOrDefault(option => Array.IndexOf(Devices, option, 0, Count) < 0) ?? string.Empty;
+            Devices[i] = options.FirstOrDefault(option => option != SplitscreenVr.Headset && Array.IndexOf(Devices, option, 0, Count) < 0) ?? string.Empty;
         }
     }
 
@@ -134,7 +147,11 @@ internal static partial class LocalPlayers
     /// </summary>
     internal static void NextDevice(int player)
     {
+        if (player == 0 && SplitscreenVr.Running) return;
+
         var options = Options();
+
+        if (player == 0) options.Remove(SplitscreenVr.Headset);
 
         if (options.Count == 0) return;
 
@@ -157,6 +174,8 @@ internal static partial class LocalPlayers
         var options = new List<string> { SplitscreenInput.KeyboardAndMouse };
 
         options.AddRange(SplitscreenInput.Controllers().Select(controller => controller.Key));
+
+        if (SplitscreenVr.Installed) options.Add(SplitscreenVr.Headset);
 
         return options;
     }
@@ -203,13 +222,21 @@ internal static partial class LocalPlayers
 
         if (frame == null) return "Windows would not make the splitscreen window";
 
-        panes = SplitscreenLayout.Split(frame.Area, Count, SideBySide);
+        panes = Panes(frame.Area);
 
         Hosting = true;
 
         SplitscreenInput.Apply(Devices[0]);
-        SplitscreenWindow.EnterFrame(frame, panes[0], Devices[0] == SplitscreenInput.KeyboardAndMouse);
-        SplitscreenWindow.Frames(FrameCap);
+
+        if (Devices[0] == SplitscreenVr.Headset)
+        {
+            frame.Show();
+        }
+        else
+        {
+            SplitscreenWindow.EnterFrame(frame, panes[0], Devices[0] == SplitscreenInput.KeyboardAndMouse);
+            SplitscreenWindow.Frames(FrameCap);
+        }
 
         players.Clear();
 
@@ -233,6 +260,27 @@ internal static partial class LocalPlayers
         Changed?.Invoke();
 
         return null;
+    }
+
+    /// <summary>
+    /// Where everybody goes, by player
+    /// </summary>
+    private static RectInt[] Panes(RectInt area)
+    {
+        var split = SplitscreenLayout.Split(area, OnMonitor, SideBySide);
+        var next = 0;
+
+        return Devices.Take(Count).Select(device => device == SplitscreenVr.Headset ? default : split[next++]).ToArray();
+    }
+
+    /// <summary>
+    /// Whether a player's game is quiet
+    /// </summary>
+    private static bool Muted(LocalPlayer local)
+    {
+        if (!OnlyHostSound || local.InVr) return false;
+
+        return Devices[0] != SplitscreenVr.Headset || local.Slot != 2;
     }
 
     /// <summary>
@@ -267,9 +315,12 @@ internal static partial class LocalPlayers
                 .Append($"{HostArgument} {Environment.ProcessId} ")
                 .Append($"{DeviceArgument} {SplitscreenInput.Group(local.Device)} ")
                 .Append($"{NameArgument} \"{Quote(LocalName(local.Slot))}\" ")
-                .Append($"{FpsArgument} {FrameCap} ")
-                .Append(OnlyHostSound ? $"{MuteArgument} " : string.Empty)
-                .Append($"-parentHWND {frame.Handle.ToInt64()} -screen-fullscreen 0 -screen-width {screen.width} -screen-height {screen.height} ")
+                .Append($"{FpsArgument} {(local.InVr ? 0 : FrameCap)} ")
+                .Append($"{SplitscreenVr.Argument} {(local.InVr ? "on" : "off")} ")
+                .Append(Muted(local) ? $"{MuteArgument} " : string.Empty)
+                .Append(local.InVr
+                    ? $"{FrameArgument} {frame.Handle.ToInt64()} -screen-fullscreen 0 -screen-width {VrWindowWidth} -screen-height {VrWindowHeight} "
+                    : $"-parentHWND {frame.Handle.ToInt64()} -screen-fullscreen 0 -screen-width {screen.width} -screen-height {screen.height} ")
                 .Append($"-logFile \"{Path.Combine(DataDirectoryOf(local.Slot), "Player.log")}\" ")
                 .Append("--melonloader.hideconsole --melonloader.disablestartscreen");
 
@@ -301,6 +352,9 @@ internal static partial class LocalPlayers
     }
 
     private static void OnPlayersChanged(PlayerChange change) => MainThreadDispatcher.Instance?.Enqueue(() => Changed?.Invoke());
+
+    private const int VrWindowWidth = 1280;
+    private const int VrWindowHeight = 720;
 
     private const string LoaderVariable = "MELONLOADER_LOADED";
 
@@ -335,6 +389,9 @@ internal static partial class LocalPlayers
             if (count != running)
             {
                 running = count;
+
+                foreach (var local in players.Where(local => !local.Running)) SplitscreenInput.Quiet(local.Device);
+
                 Changed?.Invoke();
             }
 
@@ -368,6 +425,12 @@ internal static partial class LocalPlayers
         {
             try
             {
+                if (local.InVr)
+                {
+                    ArrangeVr(local);
+                    continue;
+                }
+
                 if (local.Process == null || !found.TryGetValue(local.Process.Id, out var pane)) continue;
 
                 local.Pane = pane;
@@ -382,6 +445,18 @@ internal static partial class LocalPlayers
         }
 
         frame.Hold();
+    }
+
+    /// <summary>
+    /// Keeps the VR player's window behind the others until they are in
+    /// </summary>
+    private static void ArrangeVr(LocalPlayer local)
+    {
+        if (!local.Running || (local.Pane != IntPtr.Zero && local.Joined)) return;
+
+        local.Pane = SplitscreenWindow.Of(local.Process!.Id);
+
+        if (local.Pane != IntPtr.Zero) SplitscreenVr.Lower(local.Pane);
     }
 
     /// <summary>
