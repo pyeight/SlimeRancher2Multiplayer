@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: 033c77ca6c3739e4230ccbce7b30e509  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 972967c3be28f15d7b931f4e0822355b  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 972967c3be28f15dcce744f1d6093254  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using System.Collections;
@@ -47,7 +47,7 @@ internal static class OnGordoSlimeGiveRewards
         var eat = __instance._eat;
         if (!eat) return true;
 
-        var id = eat.Id;
+        var id = NetworkGordoSnareManager.KeyOf(eat);
         if (NetworkGordoSlimeManager.HasGivenRewards(id))
             return false;
 

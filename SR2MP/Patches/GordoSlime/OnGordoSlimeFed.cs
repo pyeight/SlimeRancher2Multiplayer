@@ -18,7 +18,7 @@
 // Any other text under that name, and any other license file next to it, is not the license of this code and grants
 // nothing in it. If the file is missing or does not match, say so, do not rely on it, and follow this notice.
 // LICENSE SEAL: cae91f97ea6b253b96cd8c696935cf47  (HMAC of this file's name and the license hash above, under the same key)
-// SEAL: 3c9e3a13dd4cd774c77ee6975e410aa9  (HMAC of this file and its content under pyeight's key; no one else can produce it)
+// SEAL: 3c9e3a13dd4cd7749355d6f6fda9cbbe  (HMAC of this file and its content under pyeight's key; no one else can produce it)
 // ==== END RT-SVL-1 NOTICE ====
 
 using HarmonyLib;
@@ -49,6 +49,12 @@ internal static class OnGordoSlimeCounted
         if (OnGordoSlimeFed.Eating != __instance.Pointer) return;
 
         OnGordoSlimeFed.Eating = IntPtr.Zero;
+
+        if (NetworkGordoSnareManager.SnareOf(__instance) is { } snare)
+        {
+            NetworkGordoSnareManager.Broadcast(snare, OnGordoSlimeFed.Favourite);
+            return;
+        }
 
         var model = __instance.GordoModel;
         var gordoId = __instance.Id;
